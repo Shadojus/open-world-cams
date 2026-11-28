@@ -30,7 +30,7 @@ nearby = cams.near(60.17, 24.94, radius_km=50, category="TRAFFIC")
 results = cams.search("Kilauea", category="VOLCANO")
 
 # Generate GeoJSON viewing cone Polygon
-cam = cams.get("fi-tie-c01501")
+cam = cams.get("ct-d01-086")
 if cam:
     feature = cone_geometry(cam, range_km=1.5)
 ```
@@ -38,17 +38,18 @@ if cam:
 ## CLI Usage
 
 ```bash
-# Search within 50 km of Helsinki
-world-cams near 60.17 24.94 --radius 50
+# Search within 50 km of Helsinki (space or comma coordinates, optional --live)
+shadojus-world-cams near 60.17 24.94 --radius 50
+shadojus-world-cams near 60.17,24.94 --radius 50 --live
 
 # Text search
-world-cams search "Helsinki"
+shadojus-world-cams search "volcano" --category VOLCANO
 
 # Generate GeoJSON viewing cone
-world-cams cone fi-tie-c01501 --range 2.0
+shadojus-world-cams cone ct-d01-086 --range 2.0
 
 # Category summary
-world-cams categories --json
+shadojus-world-cams categories --json
 ```
 
 ## Legal, Security & Opt-Out / Takedown Notice

@@ -50,8 +50,12 @@ async function liveCaltrans(haveDistricts, perDistrict = 3) {
     try { cams = caltrans.toCams(await retry(() => caltrans.fetchDistrict(n, { timeoutMs: 120000 }), 2)); } catch (e) { console.warn('district', n, e.message); continue; }
     cams = cams.filter((c) => !/test|\bpt\b/i.test(c.name));
     const pick = [];
-    for (const cat of ['MOUNTAIN', 'COAST']) pick.push(...cams.filter((c) => c.category === cat && c.azimuthDeg !== null).slice(0, 1));
-    const rest = cams.filter((c) => !pick.includes(c) && c.azimuthDeg !== null);
+    for (const cat of ['MOUNTAIN', 'COAST']) {
+      const preferred = cams.filter((c) => c.category === cat && c.azimuthDeg !== null);
+      pick.push(...(preferred.length ? preferred : cams.filter((c) => c.category === cat)).slice(0, 1));
+    }
+    const restPreferred = cams.filter((c) => !pick.includes(c) && c.azimuthDeg !== null);
+    const rest = restPreferred.length >= perDistrict - pick.length ? restPreferred : cams.filter((c) => !pick.includes(c));
     const step = Math.max(1, Math.floor(rest.length / perDistrict));
     for (let i = 0; pick.length < perDistrict && i < rest.length; i += step) pick.push(rest[i]);
     out.push(...pick.slice(0, perDistrict));
@@ -65,7 +69,8 @@ const merge = (old, fresh, replaceAll) => [...(replaceAll ? [] : old.filter((o) 
 const haveStations = new Set(keep('digitraffic-fi').map((c) => c.id.slice(3, 9)));
 const haveDistricts = new Set(keep('caltrans-cctv').map((c) => Number(c.id.slice(4, 6))));
 const fi = live ? merge(keep('digitraffic-fi'), await liveDigitraffic(haveStations), refresh) : keep('digitraffic-fi');
-const ct = live ? merge(keep('caltrans-cctv'), await liveCaltrans(haveDistricts), refresh) : keep('caltrans-cctv');
+const ct = (live ? merge(keep('caltrans-cctv'), await liveCaltrans(haveDistricts), refresh) : keep('caltrans-cctv'))
+  .map((c) => ({ ...c, azimuthDeg: caltrans.extractViewingAzimuth(c.name) }));
 const curated = existsSync(CURATED) ? JSON.parse(readFileSync(CURATED, 'utf8')).cams : [];
 
 const FIELDS = ['id', 'sourceId', 'name', 'category', 'country', 'lat', 'lon', 'azimuthDeg', 'fovDeg', 'mediaType', 'imageUrl', 'pageUrl', 'operator', 'license', 'attribution', 'refreshSeconds', 'verifiedAt', 'notes'];
@@ -92,5 +97,9 @@ const doc = { schemaVersion: '1.0.0', generatedAt: new Date().toISOString(), cou
 writeFileSync(SEED, JSON.stringify(doc, null, 1) + '\n');
 mkdirSync(join(ROOT, 'docs'), { recursive: true });
 copyFileSync(SEED, join(ROOT, 'docs', 'cams.json'));
+const pyData = join(ROOT, 'python', 'shadojus_world_cams', 'data');
+mkdirSync(pyData, { recursive: true });
+copyFileSync(SEED, join(pyData, 'cams.json'));
+copyFileSync(join(ROOT, 'data', 'SOURCES.json'), join(pyData, 'SOURCES.json'));
 console.log(`wrote ${cams.length} cams (${fi.length} FI, ${ct.length} CT, ${curated.length} curated)`);
 process.exitCode = bad ? 1 : 0;

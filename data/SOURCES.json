@@ -97,23 +97,6 @@
       "liveAdapter": false
     },
     {
-      "id": "wsv-waterways-de",
-      "name": "WSV Federal Waterways & Lock Cameras",
-      "operator": "Wasserstrassen- und Schifffahrtsverwaltung des Bundes (WSV)",
-      "country": "DE",
-      "categories": ["waterway", "coast"],
-      "endpointUrl": "https://www.wsv.de/Webs/WSV/DE/Service/Webcams/webcams_node.html",
-      "docsUrl": "https://www.wsv.de/Webs/WSV/DE/Service/Webcams/webcams_node.html",
-      "allowedHosts": [
-        "www.wsv.de",
-        "www.elwis.de"
-      ],
-      "license": "GeoNutzV / Official Public Information (WSV)",
-      "licenseUrl": "https://www.gesetze-im-internet.de/geonutzv/",
-      "attribution": "Wasserstrassen- und Schifffahrtsverwaltung des Bundes (WSV)",
-      "liveAdapter": false
-    },
-    {
       "id": "eso-allsky",
       "name": "European Southern Observatory Paranal, La Silla & Chajnantor Skycams",
       "operator": "European Southern Observatory (ESO)",
@@ -131,23 +114,6 @@
       "liveAdapter": false
     },
     {
-      "id": "vegvesen-no",
-      "name": "Statens vegvesen Norwegian Public Road & Mountain Pass Cameras",
-      "operator": "Statens vegvesen (Norwegian Public Roads Administration)",
-      "country": "NO",
-      "categories": ["traffic", "mountain", "coast"],
-      "endpointUrl": "https://webkamera.atlas.vegvesen.no",
-      "docsUrl": "https://www.vegvesen.no/trafikkinformasjon/reiseinformasjon/webkamera/",
-      "allowedHosts": [
-        "webkamera.atlas.vegvesen.no",
-        "www.vegvesen.no"
-      ],
-      "license": "NLOD 2.0 / CC BY 4.0",
-      "licenseUrl": "https://data.norge.no/nlod/en/2.0",
-      "attribution": "Statens vegvesen (NLOD 2.0 / CC BY 4.0)",
-      "liveAdapter": false
-    },
-    {
       "id": "geonet-nz",
       "name": "GNS Science GeoNet New Zealand Volcano & Coastal Cameras",
       "operator": "GNS Science / GeoNet (New Zealand)",
@@ -162,57 +128,6 @@
       "license": "CC BY 3.0 NZ",
       "licenseUrl": "https://creativecommons.org/licenses/by/3.0/nz/",
       "attribution": "GeoNet / GNS Science / Toka Tu Ake EQC (CC BY 3.0 NZ)",
-      "liveAdapter": false
-    },
-    {
-      "id": "jma-volcano-jp",
-      "name": "Japan Meteorological Agency Volcanic Monitoring Cameras",
-      "operator": "Japan Meteorological Agency (JMA)",
-      "country": "JP",
-      "categories": ["volcano", "mountain", "observatory"],
-      "endpointUrl": "https://www.data.jma.go.jp/svd/vois/data/tokyo/STOCK/volinfo/volinfo.php",
-      "docsUrl": "https://www.jma.go.jp/jma/en/copyright.html",
-      "allowedHosts": [
-        "www.data.jma.go.jp",
-        "www.jma.go.jp"
-      ],
-      "license": "JMA Public Data Terms (CC BY 4.0 compatible)",
-      "licenseUrl": "https://www.jma.go.jp/jma/en/copyright.html",
-      "attribution": "Japan Meteorological Agency (JMA)",
-      "liveAdapter": false
-    },
-    {
-      "id": "drivebc-ca",
-      "name": "DriveBC British Columbia Highway & Mountain Pass Cameras",
-      "operator": "BC Ministry of Transportation and Transit",
-      "country": "CA",
-      "categories": ["traffic", "mountain"],
-      "endpointUrl": "https://www.drivebc.ca",
-      "docsUrl": "https://www2.gov.bc.ca/gov/content/data/open-data/open-government-licence-bc",
-      "allowedHosts": [
-        "images.drivebc.ca",
-        "www.drivebc.ca"
-      ],
-      "license": "Open Government Licence - British Columbia",
-      "licenseUrl": "https://www2.gov.bc.ca/gov/content/data/open-data/open-government-licence-bc",
-      "attribution": "Province of British Columbia - DriveBC",
-      "liveAdapter": false
-    },
-    {
-      "id": "aad-antarctica",
-      "name": "Australian Antarctic Division Research Station Webcams",
-      "operator": "Australian Antarctic Division (AAD)",
-      "country": "AQ",
-      "categories": ["coast", "observatory"],
-      "endpointUrl": "https://www.antarctica.gov.au/antarctic-operations/webcams/",
-      "docsUrl": "https://www.antarctica.gov.au/about-us/copyright/",
-      "allowedHosts": [
-        "www.antarctica.gov.au",
-        "images.antarctica.gov.au"
-      ],
-      "license": "CC BY 4.0",
-      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-      "attribution": "Commonwealth of Australia - Australian Antarctic Division (CC BY 4.0)",
       "liveAdapter": false
     }
   ]

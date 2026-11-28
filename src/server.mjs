@@ -2,7 +2,7 @@
 // proxies or caches camera imagery; clients hotlink the operator's own URL.
 import http from 'node:http';
 import { createHash } from 'node:crypto';
-import { CamIndex, loadSources, coneGeometry, checkCamHealth, CATEGORIES } from './index.mjs';
+import { CamIndex, getLiveIndex, loadSources, coneGeometry, checkCamHealth, CATEGORIES } from './index.mjs';
 
 export const VERSION = '1.0.0';
 
@@ -50,29 +50,31 @@ export function openApi() {
       '/v1/cams': {
         get: {
           summary: 'Search cameras',
-          parameters: [q('q', { type: 'string' }, 'Substring over id/name/country/operator'), q('category', { type: 'string', enum: CATEGORIES }), q('country', { type: 'string' }), q('source', { type: 'string' }), q('limit', { type: 'integer', minimum: 1, maximum: 500, default: 20 }), q('format', { type: 'string', enum: ['json', 'geojson'] })],
+          parameters: [q('q', { type: 'string' }, 'Substring over id/name/category/country/region/operator/sourceId'), q('category', { type: 'string', enum: CATEGORIES }), q('country', { type: 'string' }), q('source', { type: 'string' }), q('limit', { type: 'integer', minimum: 1, maximum: 500, default: 20 }), q('format', { type: 'string', enum: ['json', 'geojson'] }), q('live', { type: 'string', enum: ['1', 'true'] }, 'Merge live Digitraffic stations (5-minute cache)')],
           responses: ok('Cameras'),
         },
       },
       '/v1/cams/near': {
         get: {
           summary: 'Cameras near a point',
-          parameters: [{ ...q('lat', { type: 'number' }), required: true }, { ...q('lon', { type: 'number' }), required: true }, q('radius_km', { type: 'number', default: 50 }), q('category', { type: 'string', enum: CATEGORIES }), q('limit', { type: 'integer', default: 20 })],
+          parameters: [{ ...q('lat', { type: 'number' }), required: true }, { ...q('lon', { type: 'number' }), required: true }, q('radius_km', { type: 'number', default: 50 }), q('category', { type: 'string', enum: CATEGORIES }), q('limit', { type: 'integer', default: 20 }), q('live', { type: 'string', enum: ['1', 'true'] }, 'Merge live Digitraffic stations (5-minute cache)')],
           responses: ok('Cameras with distanceKm'),
         },
       },
-      '/v1/cams/{id}': { get: { summary: 'One camera', parameters: [camId], responses: { ...ok('Camera'), 404: { description: 'Not found' } } } },
-      '/v1/cams/{id}/cone': { get: { summary: 'GeoJSON viewing cone', parameters: [camId, q('range_km', { type: 'number', default: 1 })], responses: ok('GeoJSON Feature<Polygon>') } },
-      '/v1/cams/{id}/health': { get: { summary: 'Probe the operator image URL (status only; nothing stored)', parameters: [camId], responses: ok('Health') } },
+      '/v1/cams/{id}': { get: { summary: 'One camera', parameters: [camId, q('live', { type: 'string', enum: ['1', 'true'] })], responses: { ...ok('Camera'), 404: { description: 'Not found' } } } },
+      '/v1/cams/{id}/cone': { get: { summary: 'GeoJSON viewing cone', parameters: [camId, q('range_km', { type: 'number', default: 1 }), q('live', { type: 'string', enum: ['1', 'true'] })], responses: ok('GeoJSON Feature<Polygon>') } },
+      '/v1/cams/{id}/health': { get: { summary: 'Probe the operator image URL (status only; nothing stored)', parameters: [camId, q('live', { type: 'string', enum: ['1', 'true'] })], responses: ok('Health') } },
     },
   };
 }
 
 const num = (v, d) => (v === null || v === '' || v === undefined || !Number.isFinite(Number(v)) ? d : Number(v));
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+const isLiveParam = (sp) => sp.get('live') === '1' || sp.get('live') === 'true';
 
-export function createServer({ index = new CamIndex(), limiter = new RateLimiter(), healthImpl = checkCamHealth } = {}) {
+export function createServer({ index = new CamIndex(), limiter = new RateLimiter(), healthImpl = checkCamHealth, liveIndexImpl = getLiveIndex } = {}) {
   const sources = loadSources();
+  const resolveIndex = async (sp) => (isLiveParam(sp) ? liveIndexImpl({ baseIndex: index }) : index);
   const json = (req, res, status, body, extra = {}) => {
     const payload = JSON.stringify(body);
     const etag = `"${createHash('sha256').update(payload).digest('base64url').slice(0, 27)}"`;
@@ -109,18 +111,21 @@ export function createServer({ index = new CamIndex(), limiter = new RateLimiter
       if (p === '/openapi.json') return json(req, res, 200, openApi());
       if (p === '/v1/sources') return json(req, res, 200, sources);
       if (p === '/v1/cams') {
-        const hits = index.search(sp.get('q') ?? '', { category: sp.get('category'), country: sp.get('country'), sourceId: sp.get('source'), limit });
-        return json(req, res, 200, sp.get('format') === 'geojson' ? index.geojson(hits) : { count: hits.length, cams: hits });
+        const idx = await resolveIndex(sp);
+        const hits = idx.search(sp.get('q') ?? '', { category: sp.get('category'), country: sp.get('country'), sourceId: sp.get('source'), limit });
+        return json(req, res, 200, sp.get('format') === 'geojson' ? idx.geojson(hits) : { count: hits.length, cams: hits });
       }
       if (p === '/v1/cams/near') {
         const lat = Number(sp.get('lat')), lon = Number(sp.get('lon'));
         if (!sp.get('lat') || !sp.get('lon') || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return err(req, res, 400, 'lat (-90..90) and lon (-180..180) are required');
-        const cams = index.near(lat, lon, { radiusKm: clamp(num(sp.get('radius_km'), 50), 0, 20_000), category: sp.get('category'), limit });
+        const idx = await resolveIndex(sp);
+        const cams = idx.near(lat, lon, { radiusKm: clamp(num(sp.get('radius_km'), 50), 0, 20_000), category: sp.get('category'), limit });
         return json(req, res, 200, { count: cams.length, cams });
       }
       const m = p.match(/^\/v1\/cams\/([A-Za-z0-9._-]{1,64})(?:\/(cone|health))?$/);
       if (m) {
-        const cam = index.get(m[1]);
+        const idx = await resolveIndex(sp);
+        const cam = idx.get(m[1]);
         if (!cam) return err(req, res, 404, 'camera not found');
         if (m[2] === 'cone') return json(req, res, 200, coneGeometry(cam, clamp(num(sp.get('range_km'), 1), 0.01, 500)));
         if (m[2] === 'health') return json(req, res, 200, await healthImpl(cam), { 'Cache-Control': 'no-store' });

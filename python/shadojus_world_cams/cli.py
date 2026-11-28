@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from typing import List, Optional
 
@@ -9,35 +10,65 @@ from .client import WorldCams, cone_geometry
 
 
 def build_parser() -> argparse.ArgumentParser:
-    common_parser = argparse.ArgumentParser(add_help=False)
-    common_parser.add_argument(
+    root_common = argparse.ArgumentParser(add_help=False)
+    root_common.add_argument(
         "--json",
         action="store_true",
+        default=False,
         help="Output results in JSON format",
     )
-    common_parser.add_argument(
+    root_common.add_argument(
+        "--live",
+        action="store_true",
+        default=False,
+        help="Merge live Digitraffic stations (5-minute cache)",
+    )
+    root_common.add_argument(
         "--data",
         type=str,
         default=None,
         help="Path to custom cams.json dataset",
     )
 
+    sub_common = argparse.ArgumentParser(add_help=False)
+    sub_common.add_argument(
+        "--json",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Output results in JSON format",
+    )
+    sub_common.add_argument(
+        "--live",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Merge live Digitraffic stations (5-minute cache)",
+    )
+    sub_common.add_argument(
+        "--data",
+        type=str,
+        default=argparse.SUPPRESS,
+        help="Path to custom cams.json dataset",
+    )
+
     parser = argparse.ArgumentParser(
         prog="world-cams",
         description="Curated global directory of officially published public webcams.",
-        parents=[common_parser],
+        parents=[root_common],
     )
 
     subparsers = parser.add_subparsers(dest="command", help="Available subcommands")
 
-    # Command: near LAT LON [--radius KM] [--category C] [--limit N]
+    # Command: near LAT LON (or LAT,LON) [--radius KM] [--category C] [--limit N]
     near_parser = subparsers.add_parser(
         "near",
-        parents=[common_parser],
-        help="Find cameras near geographic coordinates",
+        parents=[sub_common],
+        help="Find cameras near geographic coordinates (LAT LON or LAT,LON)",
     )
-    near_parser.add_argument("lat", type=float, help="Latitude (-90 to 90)")
-    near_parser.add_argument("lon", type=float, help="Longitude (-180 to 180)")
+    near_parser.add_argument(
+        "coords",
+        nargs="+",
+        help="Coordinates as 'LAT LON' or 'LAT,LON'",
+    )
     near_parser.add_argument(
         "--radius",
         type=float,
@@ -60,10 +91,10 @@ def build_parser() -> argparse.ArgumentParser:
     # Command: search QUERY [--category C] [--country CO] [--limit N]
     search_parser = subparsers.add_parser(
         "search",
-        parents=[common_parser],
+        parents=[sub_common],
         help="Search cameras by text query",
     )
-    search_parser.add_argument("query", type=str, help="Search query (substring match)")
+    search_parser.add_argument("query", nargs="?", default="", type=str, help="Search query (substring match)")
     search_parser.add_argument(
         "--category",
         type=str,
@@ -86,7 +117,7 @@ def build_parser() -> argparse.ArgumentParser:
     # Command: cone ID [--range KM]
     cone_parser = subparsers.add_parser(
         "cone",
-        parents=[common_parser],
+        parents=[sub_common],
         help="Generate GeoJSON viewing cone Polygon for a camera",
     )
     cone_parser.add_argument("id", type=str, help="Camera identifier")
@@ -100,27 +131,60 @@ def build_parser() -> argparse.ArgumentParser:
     # Command: categories
     subparsers.add_parser(
         "categories",
-        parents=[common_parser],
+        parents=[sub_common],
         help="List camera categories and counts",
     )
 
     return parser
 
 
+def _parse_coords(raw: List[str]) -> Optional[tuple[float, float]]:
+    if len(raw) == 1 and "," in raw[0]:
+        parts = raw[0].split(",")
+        if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
+            return None
+        try:
+            lat, lon = float(parts[0]), float(parts[1])
+        except ValueError:
+            return None
+    elif len(raw) == 2:
+        try:
+            lat, lon = float(raw[0]), float(raw[1])
+        except ValueError:
+            return None
+    else:
+        return None
+    if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+        return None
+    return lat, lon
+
+
 def main(argv: Optional[List[str]] = None) -> int:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    normalized_argv: List[str] = []
+    for tok in raw_argv:
+        if re.match(r"^-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?$", tok):
+            normalized_argv.extend(tok.split(",", 1))
+        else:
+            normalized_argv.append(tok)
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(normalized_argv)
 
     if not args.command:
         parser.print_help()
         return 0
 
-    cams = WorldCams(path=args.data)
+    cams = WorldCams(path=args.data, live=bool(getattr(args, "live", False)))
 
     if args.command == "near":
+        parsed = _parse_coords(args.coords)
+        if parsed is None:
+            sys.stderr.write("Error: Invalid coordinates. Use 'near <lat> <lon>' or 'near <lat>,<lon>'.\n")
+            return 2
+        lat, lon = parsed
         results = cams.near(
-            lat=args.lat,
-            lon=args.lon,
+            lat=lat,
+            lon=lon,
             radius_km=args.radius,
             category=args.category,
             limit=args.limit,
@@ -129,9 +193,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(json.dumps(results, indent=2))
         else:
             if not results:
-                print(f"No cameras found within {args.radius} km of ({args.lat}, {args.lon}).")
+                print(f"No cameras found within {args.radius} km of ({lat}, {lon}).")
             else:
-                print(f"Found {len(results)} camera(s) near ({args.lat}, {args.lon}):")
+                print(f"Found {len(results)} camera(s) near ({lat}, {lon}):")
                 for c in results:
                     dist = c.get("distanceKm", 0.0)
                     cat = c.get("category", "")

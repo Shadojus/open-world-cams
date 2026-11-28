@@ -42,8 +42,11 @@ export function fetchStation(stationId, opts) {
  * azimuthDeg stays null (honest unknown) unless supplied via `overrides`.
  */
 export function toCams(detail, { overrides = {}, license } = {}) {
-  const p = detail.properties ?? detail;
-  const coords = detail.geometry?.coordinates;
+  if (detail?.type === 'FeatureCollection' && Array.isArray(detail.features)) {
+    return detail.features.flatMap((f) => toCams(f, { overrides, license }));
+  }
+  const p = detail?.properties ?? detail;
+  const coords = detail?.geometry?.coordinates;
   if (!coords || !p?.id) return [];
   const [lon, lat] = coords;
   const place = p.names?.en ?? p.names?.fi ?? p.name;
@@ -74,4 +77,9 @@ export function toCams(detail, { overrides = {}, license } = {}) {
     });
   }
   return out;
+}
+
+export async function fetchLiveCams(opts = {}) {
+  const fc = await fetchStations(opts);
+  return toCams(fc, opts);
 }

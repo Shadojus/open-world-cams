@@ -1,5 +1,5 @@
 // Open World Cams — Global Optical Telemetry explorer. No deps, no innerHTML with data.
-export const ALLOWED_CAM_HOSTS = ["tie.digitraffic.fi","weathercam.digitraffic.fi","liikennetilanne.fintraffic.fi","cwwp2.dot.ca.gov","wzmedia.dot.ca.gov","volcanoes.usgs.gov","www.usgs.gov","www.ndbc.noaa.gov","gml.noaa.gov","www.glerl.noaa.gov","www.nps.gov","www.wsv.de","www.elwis.de","www.eso.org","archive.eso.org","webkamera.atlas.vegvesen.no","www.vegvesen.no","images.geonet.org.nz","www.geonet.org.nz","www.data.jma.go.jp","www.jma.go.jp","images.drivebc.ca","www.drivebc.ca","www.antarctica.gov.au","images.antarctica.gov.au"];
+export const ALLOWED_CAM_HOSTS = ["tie.digitraffic.fi","weathercam.digitraffic.fi","liikennetilanne.fintraffic.fi","cwwp2.dot.ca.gov","wzmedia.dot.ca.gov","volcanoes.usgs.gov","www.usgs.gov","www.ndbc.noaa.gov","gml.noaa.gov","www.glerl.noaa.gov","www.nps.gov","www.eso.org","archive.eso.org","images.geonet.org.nz","www.geonet.org.nz"];
 
 export function isApprovedMediaUrl(u) {
   if (typeof u !== "string") return false;

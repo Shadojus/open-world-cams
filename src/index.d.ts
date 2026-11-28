@@ -69,18 +69,22 @@ export class CamIndex {
   cones(cams?: Cam[], rangeKm?: number): { type: 'FeatureCollection'; features: GeoJsonPolygonFeature[] };
 }
 
+export function getLiveIndex(opts?: { baseIndex?: CamIndex; ttlMs?: number; fetchImpl?: typeof fetch; timeoutMs?: number; now?: () => number }): Promise<CamIndex>;
+export function clearLiveCache(): void;
 export function checkCamHealth(cam: Cam, opts?: { fetchImpl?: typeof fetch; timeoutMs?: number; now?: () => number }): Promise<CamHealth>;
 
 export const digitraffic: {
   SOURCE_ID: string; BASE: string;
   fetchStations(opts?: object): Promise<unknown>;
   fetchStation(id: string, opts?: object): Promise<unknown>;
+  fetchLiveCams(opts?: object): Promise<Cam[]>;
   toCams(detail: unknown, opts?: object): Cam[];
 };
 export const caltrans: {
   SOURCE_ID: string; DISTRICTS: readonly number[];
   districtUrl(n: number): string;
   fetchDistrict(n: number, opts?: object): Promise<unknown>;
+  extractViewingAzimuth(text: unknown): number | null;
   toCams(doc: unknown): Cam[];
 };
 

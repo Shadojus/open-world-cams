@@ -23,6 +23,7 @@ classifiers = [
 
 [project.scripts]
 world-cams = "shadojus_world_cams.cli:main"
+shadojus-world-cams = "shadojus_world_cams.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["."]

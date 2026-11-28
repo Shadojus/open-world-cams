@@ -22,20 +22,10 @@ export const ALLOWED_CAM_HOSTS = Object.freeze(new Set([
   'gml.noaa.gov',
   'www.glerl.noaa.gov',
   'www.nps.gov',
-  'www.wsv.de',
-  'www.elwis.de',
   'www.eso.org',
   'archive.eso.org',
-  'webkamera.atlas.vegvesen.no',
-  'www.vegvesen.no',
   'images.geonet.org.nz',
   'www.geonet.org.nz',
-  'www.data.jma.go.jp',
-  'www.jma.go.jp',
-  'images.drivebc.ca',
-  'www.drivebc.ca',
-  'www.antarctica.gov.au',
-  'images.antarctica.gov.au',
 ]));
 
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;

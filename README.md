@@ -15,12 +15,13 @@ Explorer (GitHub Pages): [`docs/`](docs/index.html) — dark-instrument world ma
 ```bash
 # CLI (Node >= 22.5)
 npx @shadojus/open-world-cams near 60.17 24.94 --radius 50
+npx @shadojus/open-world-cams near 60.17,24.94 --radius 50 --live
 npx @shadojus/open-world-cams search volcano --category VOLCANO
-npx @shadojus/open-world-cams cone ct-d03-001 --range 2     # GeoJSON viewing cone
+npx @shadojus/open-world-cams cone ct-d01-086 --range 2     # GeoJSON viewing cone
 
 # REST API on 127.0.0.1:8787
 npx @shadojus/open-world-cams serve
-curl "http://localhost:8787/v1/cams/near?lat=60.17&lon=24.94&radius_km=50"
+curl "http://localhost:8787/v1/cams/near?lat=60.17&lon=24.94&radius_km=50&live=1"
 
 # MCP (stdio, JSON-RPC 2.0, protocolVersion 2024-11-05)
 npx @shadojus/open-world-cams --mcp
@@ -70,7 +71,7 @@ const health = await checkCamHealth(cam);   // status-only probe of the operator
 
 ### REST
 
-`GET /health` · `/openapi.json` (OpenAPI 3.1.0) · `/v1/sources` · `/v1/cams?q=&category=&country=&source=&limit=&format=geojson` · `/v1/cams/near?lat=&lon=&radius_km=&category=&limit=` · `/v1/cams/:id` · `/v1/cams/:id/cone?range_km=` · `/v1/cams/:id/health`
+`GET /health` · `/openapi.json` (OpenAPI 3.1.0) · `/v1/sources` · `/v1/cams?q=&category=&country=&source=&limit=&format=geojson&live=1` · `/v1/cams/near?lat=&lon=&radius_km=&category=&limit=&live=1` · `/v1/cams/:id` · `/v1/cams/:id/cone?range_km=` · `/v1/cams/:id/health`
 
 CORS `*`, SHA-256 `ETag` with `304`, per-client rate limit (IPv6 clients are bucketed by `/64`), GET/HEAD only.
 
@@ -89,7 +90,6 @@ CORS `*`, SHA-256 `ETag` with `304`, per-client rate limit (IPv6 clients are buc
 | `nps-webcams` | US NPS | US public domain | no | Yellowstone, Grand Canyon, Rainier, … |
 | `eso-allsky` | ESO | CC BY 4.0 | no | Paranal, Chajnantor |
 | `geonet-nz` | GNS Science | CC BY 3.0 NZ | no | Ruapehu, Ngauruhoe, Taranaki |
-| `wsv-waterways-de`, `vegvesen-no`, `drivebc-ca`, `jma-volcano-jp`, `aad-antarctica` | registered in `SOURCES.json` | see file | no | none yet — only individually verified cameras are added |
 
 Every seed record was verified against the operator at curation time (`verifiedAt`). Webcams go offline; use `checkCamHealth` / `/v1/cams/:id/health` for a live status. `node tools/build-seed.mjs --live` refreshes the Digitraffic/Caltrans records from the official APIs (`--refresh` refetches everything) and re-validates the whole set.
 

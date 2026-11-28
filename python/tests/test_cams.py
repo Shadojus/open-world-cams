@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import gzip
 import io
 import json
 import math
@@ -367,6 +368,14 @@ class TestWorldCams(unittest.TestCase):
         self.assertEqual(len(res3), 1)
         self.assertEqual(res3[0]["operator"], "U.S. Geological Survey (USGS)")
 
+        res4 = self.wc.search("volcano", category="VOLCANO")
+        self.assertEqual(len(res4), 1)
+        self.assertEqual(res4[0]["id"], "us-usgs-kilauea-kp1")
+
+        res5 = self.wc.search("eso-allsky")
+        self.assertEqual(len(res5), 1)
+        self.assertEqual(res5[0]["id"], "cl-eso-paranal-allsky")
+
     def test_categories_aggregation(self):
         counts = self.wc.categories()
         self.assertEqual(counts.get("TRAFFIC"), 1)
@@ -396,12 +405,14 @@ class TestWorldCams(unittest.TestCase):
             WorldCams.live_digitraffic("C123")  # Must have 5 digits
 
     @patch("urllib.request.urlopen")
-    def test_live_digitraffic_mocked_fetch(self, mock_urlopen):
-        mock_response = MagicMock()
-        mock_response.read.return_value = json.dumps({
+    def test_live_digitraffic_mocked_fetch_gzip(self, mock_urlopen):
+        payload = json.dumps({
             "id": "C01501",
             "properties": {"names": {"fi": "Muijala"}},
         }).encode("utf-8")
+        mock_response = MagicMock()
+        mock_response.read.return_value = gzip.compress(payload)
+        mock_response.headers = {"Content-Encoding": "gzip"}
         mock_response.__enter__.return_value = mock_response
         mock_urlopen.return_value = mock_response
 
@@ -414,6 +425,33 @@ class TestWorldCams(unittest.TestCase):
         req = call_args[0]
         self.assertEqual(req.full_url, "https://tie.digitraffic.fi/api/weathercam/v1/stations/C01501")
         self.assertEqual(req.headers.get("Digitraffic-user"), "open-world-cams")
+        self.assertEqual(req.headers.get("Accept-encoding"), "gzip")
+
+    @patch("urllib.request.urlopen")
+    def test_live_digitraffic_all_stations(self, mock_urlopen):
+        payload = json.dumps({
+            "type": "FeatureCollection",
+            "features": [{
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": [24.94, 60.17, 0]},
+                "properties": {"id": "C99999", "name": "TestStation", "presets": [{"id": "C9999901", "inCollection": True}]},
+            }],
+        }).encode("utf-8")
+        mock_response = MagicMock()
+        mock_response.read.return_value = gzip.compress(payload)
+        mock_response.headers = {"content-encoding": "GZIP"}
+        mock_response.__enter__.return_value = mock_response
+        mock_urlopen.return_value = mock_response
+
+        WorldCams._live_cache_cams = None
+        WorldCams._live_cache_ts = 0.0
+        cams = WorldCams.live_digitraffic_cams()
+        self.assertEqual(len(cams), 1)
+        self.assertEqual(cams[0]["id"], "fi-C9999901")
+        req = mock_urlopen.call_args[0][0]
+        self.assertEqual(req.full_url, "https://tie.digitraffic.fi/api/weathercam/v1/stations")
+        WorldCams._live_cache_cams = None
+        WorldCams._live_cache_ts = 0.0
 
 
 class TestCLI(unittest.TestCase):
@@ -436,16 +474,31 @@ class TestCLI(unittest.TestCase):
         out = buf.getvalue()
         self.assertIn("camera", out.lower())
 
-    def test_cli_near_json(self):
+    def test_cli_near_json_and_comma_and_flag_positions(self):
         lat = str(self.first_cam["lat"])
         lon = str(self.first_cam["lon"])
+        for argv in [
+            ["near", lat, lon, "--radius", "50.0", "--json"],
+            ["--json", "near", f"{lat},{lon}", "--radius", "50.0"],
+            ["near", "--json", f"{lat},{lon}", "--radius", "50.0"],
+        ]:
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                ret = main(argv)
+            self.assertEqual(ret, 0)
+            data = json.loads(buf.getvalue())
+            self.assertIsInstance(data, list)
+            self.assertGreater(len(data), 0)
+
+    @patch.object(WorldCams, "live_digitraffic_cams", return_value=[SAMPLE_CAM_FIXTURE])
+    def test_cli_live_flag(self, mock_live):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            ret = main(["near", lat, lon, "--radius", "50.0", "--json"])
+            ret = main(["--live", "--json", "search", "fi-tie-c01501"])
         self.assertEqual(ret, 0)
         data = json.loads(buf.getvalue())
-        self.assertIsInstance(data, list)
-        self.assertGreater(len(data), 0)
+        self.assertTrue(any(c["id"] == "fi-tie-c01501" for c in data))
+        mock_live.assert_called_once()
 
     def test_cli_search_command(self):
         query = self.first_cam["name"].split()[0]

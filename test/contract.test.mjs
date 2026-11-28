@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import {
   CamIndex, loadCams, loadSources, ALLOWED_CAM_HOSTS, CATEGORIES, isApprovedMediaUrl, validateCam,
-  haversineKm, bearingDeg, coneGeometry, checkCamHealth, digitraffic, caltrans,
+  haversineKm, bearingDeg, coneGeometry, checkCamHealth, getLiveIndex, clearLiveCache, digitraffic, caltrans,
 } from '../src/index.mjs';
 import { createServer, RateLimiter, rateKey } from '../src/server.mjs';
 import { createHandler, PROTOCOL_VERSION } from '../src/mcp.mjs';
@@ -75,14 +75,22 @@ test('seed dataset: >= 90 valid unique cams across all 7 categories', () => {
   assert.equal(JSON.parse(readFileSync(join(ROOT, 'data', 'seed.json'), 'utf8')).count, cams.length);
 });
 
-test('seed dataset: every cam belongs to a known source with matching operator and hosts', () => {
+test('seed dataset: every cam belongs to a known source with matching operator and hosts, and no 0-cam phantom sources', () => {
   const src = new Map(loadSources().sources.map((s) => [s.id, s]));
+  const countsBySrc = new Map();
   for (const c of cams) {
     const s = src.get(c.sourceId);
     assert.ok(s, `unknown source ${c.sourceId} (${c.id})`);
     assert.equal(c.operator, s.operator, c.id);
+    countsBySrc.set(c.sourceId, (countsBySrc.get(c.sourceId) ?? 0) + 1);
     for (const u of [c.pageUrl, c.imageUrl].filter(Boolean)) assert.ok(s.allowedHosts.includes(new URL(u).hostname), `${c.id}: ${u} not in ${s.id} hosts`);
   }
+  for (const s of src.values()) {
+    assert.ok(s.liveAdapter || (countsBySrc.get(s.id) ?? 0) > 0, `phantom 0-cam source: ${s.id}`);
+  }
+  const berry = index.get('ct-d01-086');
+  assert.ok(berry, 'ct-d01-086 present');
+  assert.equal(berry.azimuthDeg, 180, 'ct-d01-086 Looking South must be 180, not 270');
 });
 
 test('docs/cams.json mirrors data/seed.json', () => {
@@ -157,6 +165,10 @@ test('CamIndex near / search / get / geojson', () => {
   assert.equal(index.get('nope'), null);
   assert.ok(index.search(first.name.slice(0, 6)).some((c) => c.id === first.id));
   assert.ok(index.search('', { country: 'fi', limit: 500 }).every((c) => c.country === 'FI'));
+  const allVolcanoes = index.search('', { category: 'VOLCANO', limit: 500 });
+  const qVolcanoes = index.search('volcano', { category: 'VOLCANO', limit: 500 });
+  assert.equal(qVolcanoes.length, allVolcanoes.length, 'search volcano --category VOLCANO returns all volcano cams');
+  assert.ok(index.search('digitraffic-fi', { limit: 500 }).length > 0, 'search matches sourceId');
   const gj = index.geojson(cams.slice(0, 3));
   assert.equal(gj.type, 'FeatureCollection');
   assert.deepEqual(gj.features[0].geometry.coordinates, [cams[0].lon, cams[0].lat]);
@@ -181,20 +193,29 @@ test('digitraffic.toCams normalises presets and never invents azimuth', () => {
   assert.throws(() => digitraffic.fetchStation('../etc'), /invalid/);
 });
 
-test('caltrans.toCams keeps only in-service approved cams and maps direction', () => {
+test('caltrans.toCams keeps only in-service approved cams and extracts viewing direction only', () => {
   const row = (over = {}, loc = {}) => ({ cctv: { index: '7', inService: 'true', location: { district: '3', locationName: 'Hwy 5 at Pocket', nearbyPlace: 'Sacramento', latitude: '38.48', longitude: '-121.51', direction: 'North', ...loc }, imageData: { static: { currentImageURL: 'https://cwwp2.dot.ca.gov/data/d3/cctv/image/a/a.jpg', currentImageUpdateFrequency: '2' } }, ...over } });
-  const out = caltrans.toCams({ data: [row(), row({ inService: 'false' }), row({ imageData: { static: { currentImageURL: 'http://evil.example/a.jpg' } } }), row({}, { direction: 'Median' })] });
-  assert.equal(out.length, 2);
+  const out = caltrans.toCams({
+    data: [
+      row({}, { locationName: 'SR-299 : Berry Summit - Looking South (C035)', direction: 'West' }),
+      row({ inService: 'false' }),
+      row({ imageData: { static: { currentImageURL: 'http://evil.example/a.jpg' } } }),
+      row({}, { locationName: 'Hwy 5 at Pocket', direction: 'North' }),
+      row({}, { locationName: 'SR-20 : At SR-1 - Looking NE', direction: 'East' }),
+    ],
+  });
+  assert.equal(out.length, 3);
   assert.equal(out[0].id, 'ct-d03-007');
-  assert.equal(out[0].azimuthDeg, 0);
+  assert.equal(out[0].azimuthDeg, 180);
   assert.equal(out[0].refreshSeconds, 120);
   assert.equal(out[1].azimuthDeg, null);
+  assert.equal(out[2].azimuthDeg, 45);
   assert.deepEqual(validateCam(out[0]), []);
   assert.throws(() => caltrans.districtUrl(99), /invalid/);
 });
 
 // ---------- health ----------
-test('checkCamHealth: probes approved URLs only, status-only, handles errors', async () => {
+test('checkCamHealth: probes approved URLs only, follows approved redirects, falls back to ranged GET', async () => {
   const calls = [];
   const mk = (status, headers = {}) => async (url, init) => { calls.push({ url, ...init }); return { status, headers: new Map(Object.entries(headers)), body: { cancel: async () => {} } }; };
   const ok = await checkCamHealth(goodCam(), { fetchImpl: mk(200, { 'content-type': 'image/jpeg', 'last-modified': 'Sat, 28 Nov 2026 09:00:00 GMT' }), now: () => Date.parse('Sat, 28 Nov 2026 09:10:00 GMT') });
@@ -207,8 +228,61 @@ test('checkCamHealth: probes approved URLs only, status-only, handles errors', a
   assert.equal(bad.ok, false); assert.equal(bad.error, 'url not approved'); assert.equal(calls.length, n, 'no request for unapproved URL');
   const boom = await checkCamHealth(goodCam(), { fetchImpl: async () => { throw new Error('down'); } });
   assert.equal(boom.ok, false); assert.equal(boom.error, 'down');
-  const g = []; await checkCamHealth(goodCam(), { fetchImpl: async (u, i) => { g.push(i.method); return i.method === 'HEAD' ? { status: 405, headers: new Map() } : { status: 206, headers: new Map([['content-type', 'image/jpeg']]) }; } });
-  assert.deepEqual(g, ['HEAD', 'GET']);
+  const g = [];
+  const fb = await checkCamHealth(goodCam(), {
+    fetchImpl: async (u, i) => {
+      g.push({ method: i.method, range: i.headers.Range });
+      return i.method === 'HEAD' ? { status: 403, headers: new Map() } : { status: 206, headers: new Map([['content-type', 'image/jpeg']]) };
+    },
+  });
+  assert.equal(fb.ok, true);
+  assert.deepEqual(g, [{ method: 'HEAD', range: undefined }, { method: 'GET', range: 'bytes=0-1023' }]);
+  // Approved redirect followed
+  let hops = 0;
+  const redirOk = await checkCamHealth(goodCam(), {
+    fetchImpl: async (u) => {
+      hops++;
+      if (hops === 1) return { status: 302, headers: new Map([['location', 'https://tie.digitraffic.fi/final.jpg']]) };
+      return { status: 200, headers: new Map([['content-type', 'image/jpeg']]) };
+    },
+  });
+  assert.equal(redirOk.ok, true); assert.equal(hops, 2);
+  // Unapproved redirect rejected
+  const redirBad = await checkCamHealth(goodCam(), {
+    fetchImpl: async () => ({ status: 302, headers: new Map([['location', 'https://evil.example/steal.jpg']]) }),
+  });
+  assert.equal(redirBad.ok, false); assert.equal(redirBad.error, 'redirect not approved');
+});
+
+test('getLiveIndex merges live Digitraffic stations with 5-minute cache', async () => {
+  clearLiveCache();
+  let fetches = 0;
+  const fakeFetch = async () => {
+    fetches++;
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        type: 'FeatureCollection',
+        features: [{
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [24.94, 60.17, 0] },
+          properties: { id: 'C99999', name: 'TestLive', presets: [{ id: 'C9999901', inCollection: true }] },
+        }],
+      }),
+    };
+  };
+  let t = 1_000_000;
+  const idx1 = await getLiveIndex({ baseIndex: index, fetchImpl: fakeFetch, now: () => t });
+  assert.ok(idx1.get('fi-C9999901'));
+  assert.equal(fetches, 1);
+  t += 60_000;
+  await getLiveIndex({ baseIndex: index, fetchImpl: fakeFetch, now: () => t });
+  assert.equal(fetches, 1, 'cached within 5 minutes');
+  t += 300_000;
+  await getLiveIndex({ baseIndex: index, fetchImpl: fakeFetch, now: () => t });
+  assert.equal(fetches, 2, 'refetched after 5 minutes');
+  clearLiveCache();
 });
 
 // ---------- sqlite ----------
@@ -237,7 +311,7 @@ test('HTTP: health, OpenAPI 3.1.0, CORS, near, cams, cone, 404/400/405', async (
     assert.equal(r.status, 200); assert.equal(b.status, 'ok'); assert.equal(r.headers.get('access-control-allow-origin'), '*');
     [r, b] = await j('/openapi.json');
     assert.equal(b.openapi, '3.1.0'); assert.ok(b.paths['/v1/cams/near']);
-    [r, b] = await j('/v1/sources'); assert.ok(b.sources.length >= 8);
+    [r, b] = await j('/v1/sources'); assert.ok(b.sources.length >= 7);
     [r, b] = await j('/v1/cams/near?lat=60.17&lon=24.94&radius_km=100&limit=5');
     assert.ok(b.count > 0 && b.count <= 5); assert.ok(b.cams[0].distanceKm >= 0);
     [r, b] = await j('/v1/cams?category=volcano&limit=3'); assert.ok(b.cams.every((c) => c.category === 'VOLCANO'));
@@ -281,16 +355,36 @@ test('RateLimiter + IPv6 /64 keys', async () => {
   });
 });
 
+test('HTTP: ?live=1 uses liveIndexImpl; /health and /openapi.json never trigger live fetches', async () => {
+  let liveCalls = 0;
+  const liveCam = { ...goodCam(), id: 'fi-C8888801', name: 'Live Only Cam' };
+  const liveIndexImpl = async ({ baseIndex }) => { liveCalls++; return new CamIndex([...baseIndex.cams, liveCam]); };
+  await withServer({ liveIndexImpl }, async (base) => {
+    assert.equal((await fetch(`${base}/health?live=1`)).status, 200);
+    assert.equal((await fetch(`${base}/openapi.json?live=1`)).status, 200);
+    assert.equal(liveCalls, 0);
+    const r = await fetch(`${base}/v1/cams/fi-C8888801?live=1`);
+    assert.equal(r.status, 200);
+    assert.equal((await r.json()).id, 'fi-C8888801');
+    assert.equal(liveCalls, 1);
+  });
+});
+
 // ---------- CLI ----------
-async function cli(args) {
+async function cli(args, extra = {}) {
   const out = [], err = [];
-  const code = await runCli(args, { out: (s) => out.push(s), errOut: (s) => err.push(s), index });
+  const code = await runCli(args, { out: (s) => out.push(s), errOut: (s) => err.push(s), index, ...extra });
   return { code, out: out.join('\n'), err: err.join('\n') };
 }
 
-test('CLI: near / cam / search / cone / sources / errors / --json', async () => {
+test('CLI: near (space & comma) / cam / search / cone / sources / errors / --json / --live', async () => {
   let r = await cli(['near', '60.17', '24.94', '--radius', '100', '--limit', '3', '--json']);
   assert.equal(r.code, 0); const arr = JSON.parse(r.out); assert.ok(arr.length > 0 && arr.length <= 3); assert.ok('distanceKm' in arr[0]);
+  r = await cli(['--json', 'near', '60.17,24.94', '--radius', '100', '--limit', '3']);
+  assert.equal(r.code, 0); assert.equal(JSON.parse(r.out).length, arr.length);
+  const liveCam = { ...goodCam(), id: 'fi-C7777701', name: 'Live CLI Cam' };
+  r = await cli(['--live', '--json', 'cam', 'fi-C7777701'], { liveIndexImpl: async ({ baseIndex }) => new CamIndex([...baseIndex.cams, liveCam]) });
+  assert.equal(r.code, 0); assert.equal(JSON.parse(r.out).id, 'fi-C7777701');
   r = await cli(['near', '60.17', '24.94', '--radius', '100']);
   assert.match(r.out, /km\]/);
   r = await cli(['cam', cams[0].id]); assert.equal(r.code, 0); assert.match(r.out, /attribution:/);
@@ -314,8 +408,13 @@ test('CLI process: real `node src/cli.mjs near` prints JSON', async () => {
 });
 
 // ---------- MCP ----------
-test('MCP handler: initialize, tools/list, tools/call, errors', async () => {
-  const h = createHandler({ index, healthImpl: async (c) => ({ id: c.id, ok: true }) });
+test('MCP handler: initialize, tools/list, tools/call, live, errors', async () => {
+  const liveCam = { ...goodCam(), id: 'fi-C6666601', name: 'Live MCP Cam' };
+  const h = createHandler({
+    index,
+    healthImpl: async (c) => ({ id: c.id, ok: true }),
+    liveIndexImpl: async ({ baseIndex }) => new CamIndex([...baseIndex.cams, liveCam]),
+  });
   const call = (method, params, id = 1) => h({ jsonrpc: '2.0', id, method, params });
   let r = await call('initialize', {});
   assert.equal(r.result.protocolVersion, PROTOCOL_VERSION); assert.equal(PROTOCOL_VERSION, '2024-11-05'); assert.ok(r.result.capabilities.tools);
@@ -323,6 +422,8 @@ test('MCP handler: initialize, tools/list, tools/call, errors', async () => {
   r = await call('tools/list'); assert.ok(r.result.tools.map((t) => t.name).includes('cams_near'));
   r = await call('tools/call', { name: 'cams_near', arguments: { lat: 60.17, lon: 24.94, radius_km: 100, limit: 2 } });
   assert.ok(JSON.parse(r.result.content[0].text).length > 0);
+  r = await call('tools/call', { name: 'cam_get', arguments: { id: 'fi-C6666601', live: true } });
+  assert.equal(JSON.parse(r.result.content[0].text).id, 'fi-C6666601');
   r = await call('tools/call', { name: 'cams_near', arguments: { lat: 'x', lon: 1 } }); assert.equal(r.result.isError, true);
   r = await call('tools/call', { name: 'cam_get', arguments: { id: cams[0].id } }); assert.equal(JSON.parse(r.result.content[0].text).id, cams[0].id);
   r = await call('tools/call', { name: 'cam_cone', arguments: { id: cams[0].id } }); assert.equal(JSON.parse(r.result.content[0].text).type, 'Feature');
