@@ -1,0 +1,127 @@
+# Open World Cams
+
+[![CI](https://github.com/shadojus/open-world-cams/actions/workflows/ci.yml/badge.svg)](https://github.com/shadojus/open-world-cams/actions/workflows/ci.yml)
+[![license: MIT](https://img.shields.io/badge/code-MIT-blue.svg)](LICENSE)
+[![deps: 0](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](package.json)
+
+A zero-dependency directory of **officially published public cameras** — road-weather cams, volcano cams, ocean buoy cams, national-park cams, observatory sky cams — with a spatial SQLite index, GeoJSON **viewing-cone** calculator, REST server, CLI, MCP server and a Python client.
+
+It is a **directory, not a mirror**: records carry coordinates, bearing, operator, licence and attribution plus a link to the operator's own page or image URL. **This project never re-hosts, proxies, caches or records camera imagery.**
+
+Explorer (GitHub Pages): [`docs/`](docs/index.html) — dark-instrument world map with directional view cones, category filters and live Digitraffic status.
+
+## Quick start
+
+```bash
+# CLI (Node >= 22.5)
+npx @shadojus/open-world-cams near 60.17 24.94 --radius 50
+npx @shadojus/open-world-cams search volcano --category VOLCANO
+npx @shadojus/open-world-cams cone ct-d03-001 --range 2     # GeoJSON viewing cone
+
+# REST API on 127.0.0.1:8787
+npx @shadojus/open-world-cams serve
+curl "http://localhost:8787/v1/cams/near?lat=60.17&lon=24.94&radius_km=50"
+
+# MCP (stdio, JSON-RPC 2.0, protocolVersion 2024-11-05)
+npx @shadojus/open-world-cams --mcp
+```
+
+MCP client config:
+
+```json
+{ "mcpServers": { "world-cams": { "command": "npx", "args": ["-y", "@shadojus/open-world-cams", "--mcp"] } } }
+```
+
+Python (>= 3.9, stdlib only):
+
+```python
+from shadojus_world_cams import WorldCams
+print(WorldCams().near(60.17, 24.94, radius_km=50))
+```
+
+Library:
+
+```js
+import { CamIndex, coneGeometry, checkCamHealth, isApprovedMediaUrl } from '@shadojus/open-world-cams';
+const idx = new CamIndex();
+const [cam] = idx.near(60.17, 24.94, { radiusKm: 50, limit: 1 });
+const cone = coneGeometry(cam, 2);          // GeoJSON Feature<Polygon>, range 2 km
+const health = await checkCamHealth(cam);   // status-only probe of the operator URL
+```
+
+## Data model
+
+`data/seed.json` → `{ schemaVersion, generatedAt, count, cams: [...] }`
+
+| field | meaning |
+| --- | --- |
+| `id`, `sourceId` | stable id; key into `data/SOURCES.json` |
+| `name`, `country` | display name, ISO 3166-1 alpha-2 (`AQ` allowed) |
+| `category` | `TRAFFIC` `MOUNTAIN` `VOLCANO` `COAST` `OBSERVATORY` `PARK` `WATERWAY` |
+| `lat`, `lon` | WGS-84. Where the operator publishes no camera position, the official site/summit position is used and noted in `notes` |
+| `azimuthDeg` | view bearing (0 = north, clockwise) **or `null` when unknown** — never guessed. Digitraffic publishes no bearing, so those cams render as a ring |
+| `fovDeg` | horizontal field of view, default 60 |
+| `mediaType` | `snapshot-jpg` (stable operator image URL), `hls-m3u8`, or `official-page` |
+| `imageUrl`, `pageUrl` | operator-hosted URLs; both pass `isApprovedMediaUrl` |
+| `operator`, `license`, `attribution` | **mandatory** on every record (enforced by `validateCam` and tests) |
+| `refreshSeconds`, `verifiedAt`, `notes` | optional |
+
+**Cone geometry** — `coneGeometry(cam, rangeKm = 1, steps = 16)`: a closed GeoJSON polygon — apex, `steps+1` great-circle arc points from `az − fov/2` to `az + fov/2`, apex. `azimuthDeg: null` yields a 72-segment circle. (Python: `cone_geometry`.)
+
+### REST
+
+`GET /health` · `/openapi.json` (OpenAPI 3.1.0) · `/v1/sources` · `/v1/cams?q=&category=&country=&source=&limit=&format=geojson` · `/v1/cams/near?lat=&lon=&radius_km=&category=&limit=` · `/v1/cams/:id` · `/v1/cams/:id/cone?range_km=` · `/v1/cams/:id/health`
+
+CORS `*`, SHA-256 `ETag` with `304`, per-client rate limit (IPv6 clients are bucketed by `/64`), GET/HEAD only.
+
+### Spatial index
+
+`npm run build:data` builds `data/cams.sqlite` (`node:sqlite`, with an R\*Tree index) from the seed. The file is git-ignored; the runtime itself needs no database.
+
+## Sources & coverage
+
+| source | operator | licence | live adapter | seed records |
+| --- | --- | --- | --- | --- |
+| `digitraffic-fi` | Fintraffic (FI) | CC BY 4.0 | yes (`src/sources/digitraffic.mjs`) | road-weather cams, incl. Arctic Lapland |
+| `caltrans-cctv` | Caltrans (US-CA) | Public domain | yes (`src/sources/caltrans.mjs`) | highway CCTV, all districts reachable |
+| `usgs-volcanoes` | USGS | US public domain | no | HVO + Shasta |
+| `noaa-ndbc-buoycam` | NOAA NDBC | US public domain | no | buoy stations |
+| `nps-webcams` | US NPS | US public domain | no | Yellowstone, Grand Canyon, Rainier, … |
+| `eso-allsky` | ESO | CC BY 4.0 | no | Paranal, Chajnantor |
+| `geonet-nz` | GNS Science | CC BY 3.0 NZ | no | Ruapehu, Ngauruhoe, Taranaki |
+| `wsv-waterways-de`, `vegvesen-no`, `drivebc-ca`, `jma-volcano-jp`, `aad-antarctica` | registered in `SOURCES.json` | see file | no | none yet — only individually verified cameras are added |
+
+Every seed record was verified against the operator at curation time (`verifiedAt`). Webcams go offline; use `checkCamHealth` / `/v1/cams/:id/health` for a live status. `node tools/build-seed.mjs --live` refreshes the Digitraffic/Caltrans records from the official APIs (`--refresh` refetches everything) and re-validates the whole set.
+
+## Legal & security policy
+
+- **Official, public, intentionally published cameras only.** No private, unsecured, default-credential, IoT, home or RTSP cameras, ever. No scraping of third-party aggregators.
+- **`ALLOWED_CAM_HOSTS` + `isApprovedMediaUrl(url)`** gate every URL: HTTPS only, exact allow-listed hostname (no wildcards or suffix matches), no raw IP literals (v4/v6/numeric), no embedded credentials, no custom ports. The host list must equal the union of `allowedHosts` in `data/SOURCES.json` (tested).
+- **Never re-host.** The library, server and CLI return operator URLs; the explorer hotlinks with `referrerpolicy="no-referrer"` under a strict CSP. `checkCamHealth` sends a HEAD (or 1-byte ranged GET) to an approved URL, reads status/headers only and discards the body.
+- **Attribution travels with the data.** `operator`, `license` and `attribution` are mandatory; show them wherever you show a camera. Licences apply to the operators' imagery — this repository's MIT licence covers only the code and the directory metadata.
+- Be a polite client: respect each operator's refresh interval (`refreshSeconds`) and terms; Digitraffic requests carry a `Digitraffic-User` header.
+- Cameras can show people and vehicles. Do not use the directory for surveillance, identification or tracking.
+
+## Takedown / Opt-Out
+
+Operators, landowners or anyone depicted can request removal of any record, no justification needed:
+
+1. Open an issue at <https://github.com/shadojus/open-world-cams/issues> titled `Takedown: <camera id or operator>` (or contact the maintainers privately via GitHub security advisories).
+2. Name the camera id(s) or the whole operator and, if you are the operator, how to verify (e.g. a note on your official page).
+3. The record is removed from `data/seed.json`, `docs/cams.json` and the next release **within 7 days** (usually much faster); an operator opt-out also removes the host from `ALLOWED_CAM_HOSTS` and `SOURCES.json`.
+
+Because no imagery is hosted here, removing the directory entry is sufficient; to take a camera offline itself, contact the operator.
+
+## Development
+
+```bash
+node --test test/*.test.mjs                  # contract tests
+python -m unittest discover -s python/tests  # Python client tests
+npm run build:data                           # data/cams.sqlite
+```
+
+Adding a camera: append a record to `data/curated.json`, verify the page/image URL returns HTTP 200 from the operator's allow-listed host, then `node tools/build-seed.mjs`. The build rejects any record that fails `validateCam`.
+
+## License
+
+Code and directory metadata: [MIT](LICENSE). Imagery and operator data remain under their operators' licences (see `data/SOURCES.json`).

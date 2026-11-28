@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shadojus-world-cams"
+version = "1.0.0"
+description = "Curated global directory of officially published public webcams"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [
+    { name = "open-world-cams contributors" }
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "License :: OSI Approved :: MIT License",
+]
+
+[project.scripts]
+world-cams = "shadojus_world_cams.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["shadojus_world_cams*"]
+
+[tool.setuptools.package-data]
+shadojus_world_cams = ["data/*.json"]

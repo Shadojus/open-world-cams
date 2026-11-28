@@ -1,0 +1,219 @@
+{
+  "schemaVersion": "1.0.0",
+  "updatedAt": "2026-11-28T00:00:00Z",
+  "policy": {
+    "httpsOnly": true,
+    "rehostingProhibited": true,
+    "privateStreamsProhibited": true,
+    "rawIpProhibited": true,
+    "allowedProtocols": ["https:"],
+    "allowedMediaTypes": ["snapshot-jpg", "hls-m3u8", "official-page"]
+  },
+  "sources": [
+    {
+      "id": "digitraffic-fi",
+      "name": "Fintraffic Digitraffic Road Weather Cameras",
+      "operator": "Fintraffic Tie Oy (Finland)",
+      "country": "FI",
+      "categories": ["traffic", "mountain", "coast", "observatory"],
+      "endpointUrl": "https://tie.digitraffic.fi/api/weathercam/v1/stations",
+      "docsUrl": "https://www.digitraffic.fi/en/road-traffic/",
+      "allowedHosts": [
+        "tie.digitraffic.fi",
+        "weathercam.digitraffic.fi",
+        "liikennetilanne.fintraffic.fi"
+      ],
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Traffic Management Finland / Fintraffic Digitraffic (CC BY 4.0)",
+      "liveAdapter": true
+    },
+    {
+      "id": "caltrans-cctv",
+      "name": "Caltrans CWWP2 Highway CCTV Network",
+      "operator": "California Department of Transportation (Caltrans)",
+      "country": "US",
+      "categories": ["traffic", "mountain", "coast"],
+      "endpointUrl": "https://cwwp2.dot.ca.gov/data/d4/cctv/cctvStatusD04.json",
+      "docsUrl": "https://cwwp2.dot.ca.gov/documentation/cctv/cctv.htm",
+      "allowedHosts": [
+        "cwwp2.dot.ca.gov",
+        "wzmedia.dot.ca.gov"
+      ],
+      "license": "Public Domain (CA Government Public Record)",
+      "licenseUrl": "https://cwwp2.dot.ca.gov/",
+      "attribution": "California Department of Transportation (Caltrans)",
+      "liveAdapter": true
+    },
+    {
+      "id": "usgs-volcanoes",
+      "name": "USGS Volcano Hazards Program Webcams",
+      "operator": "U.S. Geological Survey (USGS)",
+      "country": "US",
+      "categories": ["volcano", "mountain"],
+      "endpointUrl": "https://www.usgs.gov/programs/VHP/multimedia",
+      "docsUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "allowedHosts": [
+        "volcanoes.usgs.gov",
+        "www.usgs.gov"
+      ],
+      "license": "US Public Domain (17 U.S.C. 105)",
+      "licenseUrl": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "attribution": "U.S. Geological Survey (USGS) Volcano Hazards Program",
+      "liveAdapter": false
+    },
+    {
+      "id": "noaa-ndbc-buoycam",
+      "name": "NOAA NDBC BuoyCams, GLERL Waterways & GML Observatories",
+      "operator": "National Oceanic and Atmospheric Administration (NOAA)",
+      "country": "US",
+      "categories": ["coast", "waterway", "observatory"],
+      "endpointUrl": "https://www.ndbc.noaa.gov",
+      "docsUrl": "https://www.ndbc.noaa.gov/buoycam.shtml",
+      "allowedHosts": [
+        "www.ndbc.noaa.gov",
+        "gml.noaa.gov",
+        "www.glerl.noaa.gov"
+      ],
+      "license": "US Public Domain (17 U.S.C. 105)",
+      "licenseUrl": "https://www.noaa.gov/disclaimer",
+      "attribution": "NOAA National Data Buoy Center / GLERL / Global Monitoring Laboratory",
+      "liveAdapter": false
+    },
+    {
+      "id": "nps-webcams",
+      "name": "U.S. National Park Service Official Webcams",
+      "operator": "U.S. National Park Service (NPS)",
+      "country": "US",
+      "categories": ["park", "mountain", "coast", "volcano"],
+      "endpointUrl": "https://www.nps.gov/subjects/air/webcams.htm",
+      "docsUrl": "https://www.nps.gov/aboutus/disclaimer.htm",
+      "allowedHosts": [
+        "www.nps.gov"
+      ],
+      "license": "US Public Domain (17 U.S.C. 105)",
+      "licenseUrl": "https://www.nps.gov/aboutus/disclaimer.htm",
+      "attribution": "U.S. National Park Service (NPS)",
+      "liveAdapter": false
+    },
+    {
+      "id": "wsv-waterways-de",
+      "name": "WSV Federal Waterways & Lock Cameras",
+      "operator": "Wasserstrassen- und Schifffahrtsverwaltung des Bundes (WSV)",
+      "country": "DE",
+      "categories": ["waterway", "coast"],
+      "endpointUrl": "https://www.wsv.de/Webs/WSV/DE/Service/Webcams/webcams_node.html",
+      "docsUrl": "https://www.wsv.de/Webs/WSV/DE/Service/Webcams/webcams_node.html",
+      "allowedHosts": [
+        "www.wsv.de",
+        "www.elwis.de"
+      ],
+      "license": "GeoNutzV / Official Public Information (WSV)",
+      "licenseUrl": "https://www.gesetze-im-internet.de/geonutzv/",
+      "attribution": "Wasserstrassen- und Schifffahrtsverwaltung des Bundes (WSV)",
+      "liveAdapter": false
+    },
+    {
+      "id": "eso-allsky",
+      "name": "European Southern Observatory Paranal, La Silla & Chajnantor Skycams",
+      "operator": "European Southern Observatory (ESO)",
+      "country": "CL",
+      "categories": ["observatory", "mountain"],
+      "endpointUrl": "https://www.eso.org/public/outreach/webcams/",
+      "docsUrl": "https://www.eso.org/public/copyright/",
+      "allowedHosts": [
+        "www.eso.org",
+        "archive.eso.org"
+      ],
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "ESO (European Southern Observatory) - CC BY 4.0",
+      "liveAdapter": false
+    },
+    {
+      "id": "vegvesen-no",
+      "name": "Statens vegvesen Norwegian Public Road & Mountain Pass Cameras",
+      "operator": "Statens vegvesen (Norwegian Public Roads Administration)",
+      "country": "NO",
+      "categories": ["traffic", "mountain", "coast"],
+      "endpointUrl": "https://webkamera.atlas.vegvesen.no",
+      "docsUrl": "https://www.vegvesen.no/trafikkinformasjon/reiseinformasjon/webkamera/",
+      "allowedHosts": [
+        "webkamera.atlas.vegvesen.no",
+        "www.vegvesen.no"
+      ],
+      "license": "NLOD 2.0 / CC BY 4.0",
+      "licenseUrl": "https://data.norge.no/nlod/en/2.0",
+      "attribution": "Statens vegvesen (NLOD 2.0 / CC BY 4.0)",
+      "liveAdapter": false
+    },
+    {
+      "id": "geonet-nz",
+      "name": "GNS Science GeoNet New Zealand Volcano & Coastal Cameras",
+      "operator": "GNS Science / GeoNet (New Zealand)",
+      "country": "NZ",
+      "categories": ["volcano", "coast", "mountain"],
+      "endpointUrl": "https://www.geonet.org.nz/volcano/cameras",
+      "docsUrl": "https://www.geonet.org.nz/policy",
+      "allowedHosts": [
+        "images.geonet.org.nz",
+        "www.geonet.org.nz"
+      ],
+      "license": "CC BY 3.0 NZ",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0/nz/",
+      "attribution": "GeoNet / GNS Science / Toka Tu Ake EQC (CC BY 3.0 NZ)",
+      "liveAdapter": false
+    },
+    {
+      "id": "jma-volcano-jp",
+      "name": "Japan Meteorological Agency Volcanic Monitoring Cameras",
+      "operator": "Japan Meteorological Agency (JMA)",
+      "country": "JP",
+      "categories": ["volcano", "mountain", "observatory"],
+      "endpointUrl": "https://www.data.jma.go.jp/svd/vois/data/tokyo/STOCK/volinfo/volinfo.php",
+      "docsUrl": "https://www.jma.go.jp/jma/en/copyright.html",
+      "allowedHosts": [
+        "www.data.jma.go.jp",
+        "www.jma.go.jp"
+      ],
+      "license": "JMA Public Data Terms (CC BY 4.0 compatible)",
+      "licenseUrl": "https://www.jma.go.jp/jma/en/copyright.html",
+      "attribution": "Japan Meteorological Agency (JMA)",
+      "liveAdapter": false
+    },
+    {
+      "id": "drivebc-ca",
+      "name": "DriveBC British Columbia Highway & Mountain Pass Cameras",
+      "operator": "BC Ministry of Transportation and Transit",
+      "country": "CA",
+      "categories": ["traffic", "mountain"],
+      "endpointUrl": "https://www.drivebc.ca",
+      "docsUrl": "https://www2.gov.bc.ca/gov/content/data/open-data/open-government-licence-bc",
+      "allowedHosts": [
+        "images.drivebc.ca",
+        "www.drivebc.ca"
+      ],
+      "license": "Open Government Licence - British Columbia",
+      "licenseUrl": "https://www2.gov.bc.ca/gov/content/data/open-data/open-government-licence-bc",
+      "attribution": "Province of British Columbia - DriveBC",
+      "liveAdapter": false
+    },
+    {
+      "id": "aad-antarctica",
+      "name": "Australian Antarctic Division Research Station Webcams",
+      "operator": "Australian Antarctic Division (AAD)",
+      "country": "AQ",
+      "categories": ["coast", "observatory"],
+      "endpointUrl": "https://www.antarctica.gov.au/antarctic-operations/webcams/",
+      "docsUrl": "https://www.antarctica.gov.au/about-us/copyright/",
+      "allowedHosts": [
+        "www.antarctica.gov.au",
+        "images.antarctica.gov.au"
+      ],
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Commonwealth of Australia - Australian Antarctic Division (CC BY 4.0)",
+      "liveAdapter": false
+    }
+  ]
+}
