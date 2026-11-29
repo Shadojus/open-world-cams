@@ -56,6 +56,7 @@ export function destinationPoint(lat: number, lon: number, bearing: number, dist
 export function coneGeometry(cam: Pick<Cam, 'id' | 'lat' | 'lon'> & Partial<Pick<Cam, 'azimuthDeg' | 'fovDeg'>>, rangeKm?: number, steps?: number): GeoJsonPolygonFeature;
 
 export function loadCams(): Cam[];
+export function loadWorldCams(): Cam[];
 export function loadSources(): { schemaVersion: string; policy: Record<string, unknown>; sources: Source[] };
 
 export class CamIndex {

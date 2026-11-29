@@ -1,7 +1,8 @@
 // @shadojus/open-world-cams — directory of officially published public cameras.
 // Zero dependencies. Never fetches or re-hosts imagery except an explicit,
 // opt-in health probe (HEAD/GET status only; the body is discarded).
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import https from 'node:https';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +23,24 @@ const DATA_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'data');
 export const readJson = (name) => JSON.parse(readFileSync(join(DATA_DIR, name), 'utf8'));
 export const loadSources = () => readJson('SOURCES.json');
 export const loadCams = () => readJson('seed.json').cams;
+
+/** Loads the bundled global camera catalog (`data/cameras-world.json.gz`). */
+export function loadWorldCams() {
+  const gzPath = join(DATA_DIR, 'cameras-world.json.gz');
+  if (!existsSync(gzPath)) return loadCams();
+  const doc = JSON.parse(gunzipSync(readFileSync(gzPath)).toString('utf8'));
+  return (doc.cams ?? []).map(([
+    id, sourceId, name, category, country, continent,
+    lat, lon, azimuthDeg, fovDeg, mediaType, imageUrl,
+    pageUrl, operator, license, attribution, refreshSeconds,
+  ]) => ({
+    id, sourceId, name, category, country, continent: continent || '',
+    lat, lon, azimuthDeg: azimuthDeg ?? null, fovDeg: fovDeg ?? 60,
+    mediaType: mediaType || 'official-page', imageUrl: imageUrl || null,
+    pageUrl: pageUrl || null, operator: operator || '', license: license || '',
+    attribution: attribution || '', refreshSeconds: refreshSeconds ?? null,
+  }));
+}
 
 const norm = (s) => String(s ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
