@@ -3,7 +3,7 @@
 // HTTPS only, no IP literals, no credentials, no custom ports, never re-hosted.
 
 export const CATEGORIES = Object.freeze([
-  'TRAFFIC', 'MOUNTAIN', 'VOLCANO', 'COAST', 'OBSERVATORY', 'PARK', 'WATERWAY',
+  'TRAFFIC', 'MOUNTAIN', 'VOLCANO', 'COAST', 'OBSERVATORY', 'PARK', 'WATERWAY', 'OTHER',
 ]);
 
 export const MEDIA_TYPES = Object.freeze(['snapshot-jpg', 'hls-m3u8', 'official-page']);

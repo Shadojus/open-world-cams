@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://weathercam.digitraffic.fi https://cwwp2.dot.ca.gov https://wzmedia.dot.ca.gov https://www.ndbc.noaa.gov https://gml.noaa.gov https://www.glerl.noaa.gov https://volcanoes.usgs.gov https://www.nps.gov https://www.eso.org https://archive.eso.org https://images.geonet.org.nz; connect-src 'self' https://tie.digitraffic.fi; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://weathercam.digitraffic.fi https://cwwp2.dot.ca.gov https://wzmedia.dot.ca.gov https://www.ndbc.noaa.gov https://gml.noaa.gov https://www.glerl.noaa.gov https://volcanoes.usgs.gov https://www.nps.gov https://www.eso.org https://archive.eso.org https://images.geonet.org.nz https://s3-eu-west-1.amazonaws.com/jamcams.tfl.gov.uk/ https://www.hko.gov.hk/wxinfo/ https://images.data.gov.sg/api/traffic-images/; connect-src 'self' https://tie.digitraffic.fi https://api.data.gov.sg/v1/transport/traffic-images; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>Open World Cams — Global Optical Telemetry</title>
@@ -20,10 +20,15 @@
   <section class="left">
     <div class="controls glass">
       <label class="sr" for="q">Search</label>
-      <input id="q" type="search" placeholder="Search name / country / operator" autocomplete="off">
+      <input id="q" type="search" placeholder="Search camera, city, country or operator" autocomplete="off">
       <label class="sr" for="country">Country</label>
       <select id="country"><option value="">All countries</option></select>
       <div id="chips" class="chips" role="group" aria-label="Category filters"></div>
+      <div class="opts">
+        <label><input id="with-bearing" type="checkbox"> View direction known</label>
+        <label><input id="with-image" type="checkbox"> With image</label>
+        <button id="clear" type="button" class="btn" hidden>Clear filters</button>
+      </div>
     </div>
     <div id="map-wrap" class="mapwrap glass" tabindex="-1">
       <canvas id="map" tabindex="0" role="application" aria-label="World map of webcams. Drag or use the arrow keys to pan, plus and minus to zoom. The list below holds the same cameras."></canvas>
@@ -35,7 +40,7 @@
       <div id="readout" class="readout" aria-hidden="true"></div>
     </div>
     <div class="glass listbox">
-      <div class="hdr"><span id="count">0 cams</span></div>
+      <div class="hdr"><span id="count" role="status">Loading cameras…</span></div>
       <ul id="list" class="list"></ul>
     </div>
   </section>
@@ -49,6 +54,7 @@
         <span id="i-cat" class="tag"></span>
         <div id="i-badge" class="badge" hidden></div>
         <div class="preview" id="i-preview" hidden></div>
+        <button id="i-refresh" type="button" class="btn" hidden>↻ Refresh image</button>
         <dl id="i-dl"></dl>
         <div id="i-live" class="live" hidden></div>
         <p class="attrib"><strong>Attribution:</strong> <span id="i-attr"></span></p>
@@ -66,7 +72,7 @@
 </main>
 
 <footer class="glass foot">
-  <p><strong>Sources:</strong> Fintraffic Digitraffic (CC BY 4.0), Caltrans, Transport for London, LTA Singapore, Hong Kong Observatory, USGS, NOAA NDBC/GLERL, NPS, ESO, GeoNet NZ and © OpenStreetMap contributors (ODbL). Map: Natural Earth — images are hotlinked from the operator, never copied or re-hosted. This directory is not affiliated with any operator.</p>
+  <p><strong>Sources:</strong> Fintraffic Digitraffic (CC BY 4.0), Caltrans, Transport for London, LTA Singapore, Hong Kong Observatory, USGS, NOAA NDBC/GLERL, NPS, ESO, GeoNet NZ and © OpenStreetMap contributors (ODbL). Map: Natural Earth, place names GeoNames (CC BY 4.0) — images are hotlinked from the operator, never copied or re-hosted. This directory is not affiliated with any operator.</p>
   <p><a href="https://open-world-cams.shadojus.com" target="_blank" rel="noopener noreferrer">open-world-cams.shadojus.com</a> · <a href="https://shadojus.com/open" target="_blank" rel="noopener noreferrer">shadojus.com/open</a> · <a href="https://github.com/shadojus/open-world-cams#takedown--opt-out" target="_blank" rel="noopener noreferrer">Takedown / Opt-out</a></p>
 </footer>
 <script type="module" src="explorer.js"></script>

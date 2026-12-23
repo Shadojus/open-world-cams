@@ -10,6 +10,7 @@ export function createMap(canvas, { colors, onSelect, onView }) {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const view = { cx: 0, cy: 20, z: 1 };
   let w = 1, h = 1, dpr = 1, land = null, cams = [], sel = null, hover = null;
+  let places = [];
   let raf = 0, flight = 0, cache = { cams: null, level: -1 }, hits = [];
 
   const scale = () => Math.max(w / 360, h / 180) * view.z; // px per degree; the map always fills the frame
@@ -87,6 +88,23 @@ export function createMap(canvas, { colors, onSelect, onView }) {
     ctx.lineWidth = strong ? 2 : 1.2; ctx.strokeStyle = strong ? '#fff' : '#07090E'; ctx.stroke();
   }
 
+  // City names for orientation: biggest first, only where they collide with nothing drawn so far.
+  function labels() {
+    const taken = [], max = view.z < 2 ? 14 : 40;
+    ctx.font = '11px ui-monospace,Menlo,Consolas,monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    for (const [name, lat, lon] of places) {
+      if (taken.length >= max) break;
+      const x = toX(lon), y = toY(lat);
+      if (x < 4 || x > w - 20 || y < 10 || y > h - 24) continue;
+      const box = [x - 6, y - 9, x + 10 + name.length * 6.7, y + 9];
+      if (box[2] > w - 44 || taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) continue;
+      if (hits.some((p) => p.x + p.r > box[0] && p.x - p.r < box[2] && p.y + p.r > box[1] && p.y - p.r < box[3])) continue;
+      taken.push(box);
+      ctx.fillStyle = 'rgba(207,232,238,.5)'; ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+      ctx.fillStyle = 'rgba(207,232,238,.72)'; ctx.fillText(name, x + 6, y);
+    }
+  }
+
   function draw() {
     raf = 0; clamp();
     const s = scale();
@@ -109,6 +127,7 @@ export function createMap(canvas, { colors, onSelect, onView }) {
       if (x < -40 || x > w + 40 || y < -40 || y > h + 40) continue;
       hits.push({ x, y, g, r: g.cams.length > 1 ? Math.min(19, 9 + Math.log2(g.cams.length)) : 5 });
     }
+    labels();
     for (const p of hits) if (p.g.cams.length === 1) cone(p.x, p.y, p.g.cams[0], false);
     for (const p of hits) if (p.g.cams.length === 1) dot(p.x, p.y, p.g.cams[0], p === hover);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -254,9 +273,10 @@ export function createMap(canvas, { colors, onSelect, onView }) {
       }
       redraw();
     },
+    setPlaces(list) { places = list; redraw(); },
     setCams(list) { cams = list.filter((c) => Number.isFinite(c.lat) && Number.isFinite(c.lon)); hover = null; redraw(); },
     setSelected(c) { sel = c; redraw(); },
-    show(c) { flyTo(c.lon, c.lat, Math.max(view.z, SINGLES_FROM * 0.04)); },
+    show(c) { flyTo(c.lon, c.lat, Math.max(view.z, 24)); },
     fit, zoomAt, reset() { flyTo(0, 20, 1); },
     state: () => ({ ...view, clusters: hits.filter((p) => p.g.cams.length > 1).map((p) => p.g.cams.length), singles: hits.filter((p) => p.g.cams.length === 1).length }),
   };

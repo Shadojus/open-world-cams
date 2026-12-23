@@ -1,6 +1,6 @@
 {
  "schemaVersion": "1.0.0",
- "generatedAt": "2026-11-28T15:07:48.102Z",
+ "generatedAt": "2026-12-23T15:59:24.854Z",
  "count": 106,
  "cams": [
   {
@@ -1286,8 +1286,8 @@
    "lon": -67.7532,
    "azimuthDeg": null,
    "fovDeg": 60,
-   "mediaType": "snapshot-jpg",
-   "imageUrl": "https://www.eso.org/public/archives/static/almapano/latest/pano_PV_960x.jpg",
+   "mediaType": "official-page",
+   "imageUrl": null,
    "pageUrl": "https://www.eso.org/public/outreach/webcams/",
    "operator": "European Southern Observatory (ESO)",
    "license": "CC BY 4.0",
@@ -1306,8 +1306,8 @@
    "lon": -70.4044,
    "azimuthDeg": null,
    "fovDeg": 60,
-   "mediaType": "snapshot-jpg",
-   "imageUrl": "https://www.eso.org/public/archives/static/allsky/latest/preset_101.jpg",
+   "mediaType": "official-page",
+   "imageUrl": null,
    "pageUrl": "https://www.eso.org/public/outreach/webcams/",
    "operator": "European Southern Observatory (ESO)",
    "license": "CC BY 4.0",

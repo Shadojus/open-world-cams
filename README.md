@@ -10,7 +10,7 @@ It is a **directory, not a mirror**: records carry coordinates, operator, licenc
 
 The bundled world catalogue lists 8,127 cameras. **1,305 of them have a known view bearing**; for all others `azimuthDeg` is `null` and the map shows no direction.
 
-**Live Tool:** <https://open-world-cams.shadojus.com> (part of [shadojus.com/open](https://shadojus.com/open)) · Static Explorer: [`docs/`](docs/index.html) — dark-instrument world map of the full catalog with clusters, pinch zoom, directional view cones (where the operator or OpenStreetMap publishes a bearing), category filters and live Digitraffic status. Coastlines: Natural Earth (public domain).
+**Live Tool:** <https://open-world-cams.shadojus.com> (part of [shadojus.com/open](https://shadojus.com/open)) · Static Explorer: [`docs/`](docs/index.html) — dark-instrument world map of the full catalog with clusters, pinch zoom, directional view cones (where the operator or OpenStreetMap publishes a bearing), category filters and live Digitraffic status. Coastlines: Natural Earth (public domain); place names: GeoNames (CC BY 4.0).
 
 ## Quick start
 
@@ -66,7 +66,7 @@ const health = await checkCamHealth(cam);   // status-only probe of the operator
 | --- | --- |
 | `id`, `sourceId` | stable id; key into `data/SOURCES.json` |
 | `name`, `country` | display name, ISO 3166-1 alpha-2 (`AQ` allowed) |
-| `category` | `TRAFFIC` `MOUNTAIN` `VOLCANO` `COAST` `OBSERVATORY` `PARK` `WATERWAY` |
+| `category` | `TRAFFIC` `MOUNTAIN` `VOLCANO` `COAST` `OBSERVATORY` `PARK` `WATERWAY` `OTHER` (webcams from OpenStreetMap whose subject is not stated) |
 | `lat`, `lon` | WGS-84. Where the operator publishes no camera position, the official site/summit position is used and noted in `notes` |
 | `azimuthDeg` | view bearing (0 = north, clockwise) **or `null` when unknown** — never guessed. Digitraffic publishes no bearing, so those cams render as a ring |
 | `fovDeg` | horizontal field of view, default 60 |
@@ -104,7 +104,7 @@ Every seed record was verified against the operator at curation time (`verifiedA
 ## Legal & security policy
 
 - **Official, public, intentionally published cameras only.** No private, unsecured, default-credential, IoT, home or RTSP cameras, ever. No scraping of third-party aggregators.
-- **`ALLOWED_CAM_HOSTS` + `isApprovedMediaUrl(url)`** gate every URL: HTTPS only, exact allow-listed hostname (no wildcards or suffix matches), no raw IP literals (v4/v6/numeric), no embedded credentials, no custom ports. The host list must equal the union of `allowedHosts` in `data/SOURCES.json` (tested). It covers the curated directory that the CLI, REST API, MCP server and Python client serve. The bundled world catalogue (`loadWorldCams()`, also shown by the explorer) is broader: it also carries OpenStreetMap webcam entries (`osm-webcams`) whose links lead to third-party sites, so treat those URLs as unverified external links and pass them through `isApprovedMediaUrl` before fetching anything. The explorer embeds images from allow-listed hosts only and labels every other link as an external site.
+- **`ALLOWED_CAM_HOSTS` + `isApprovedMediaUrl(url)`** gate every URL: HTTPS only, exact allow-listed hostname (no wildcards or suffix matches), no raw IP literals (v4/v6/numeric), no embedded credentials, no custom ports. The host list must equal the union of `allowedHosts` in `data/SOURCES.json` (tested). It covers the curated directory that the CLI, REST API, MCP server and Python client serve. The bundled world catalogue (`loadWorldCams()`, also shown by the explorer) is broader: it also carries OpenStreetMap webcam entries (`osm-webcams`) whose links lead to third-party sites, so treat those URLs as unverified external links and pass them through `isApprovedMediaUrl` before fetching anything. The explorer embeds images from allow-listed hosts and from three open-data feeds pinned to the operator's own path (Transport for London, Hong Kong Observatory, LTA Singapore); it labels every other link as an external site.
 - **Never re-host.** The library, server and CLI return operator URLs; the explorer hotlinks with `referrerpolicy="no-referrer"` under a strict CSP. `checkCamHealth` sends a HEAD (or 1-byte ranged GET) to an approved URL, reads status/headers only and discards the body.
 - **Attribution travels with the data.** `operator`, `license` and `attribution` are mandatory; show them wherever you show a camera. Licences apply to the operators' imagery — this repository's MIT licence covers only the code and the directory metadata.
 - Be a polite client: respect each operator's refresh interval (`refreshSeconds`) and terms; Digitraffic requests carry a `Digitraffic-User` header.

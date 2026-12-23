@@ -1,4 +1,4 @@
-export type Category = 'TRAFFIC' | 'MOUNTAIN' | 'VOLCANO' | 'COAST' | 'OBSERVATORY' | 'PARK' | 'WATERWAY';
+export type Category = 'TRAFFIC' | 'MOUNTAIN' | 'VOLCANO' | 'COAST' | 'OBSERVATORY' | 'PARK' | 'WATERWAY' | 'OTHER';
 export type MediaType = 'snapshot-jpg' | 'hls-m3u8' | 'official-page';
 
 export interface Cam {

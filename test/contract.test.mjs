@@ -72,7 +72,8 @@ test('seed dataset: >= 90 valid unique cams across all 7 categories', () => {
     assert.ok(!ids.has(c.id), `dup ${c.id}`); ids.add(c.id);
   }
   const counts = index.categories();
-  for (const cat of CATEGORIES) assert.ok(counts[cat] > 0, `no cams in ${cat}`);
+  // OTHER exists only in the world catalogue: the curated directory always states its subject.
+  for (const cat of CATEGORIES.filter((c) => c !== 'OTHER')) assert.ok(counts[cat] > 0, `no cams in ${cat}`);
   assert.equal(JSON.parse(readFileSync(join(ROOT, 'data', 'seed.json'), 'utf8')).count, cams.length);
 });
 
@@ -573,5 +574,31 @@ test('explorer: external links are plain https to public hosts, images stay on t
   for (const u of ['javascript:alert(1)', 'http://a.example/', 'https://u:p@a.example/', 'https://a.example:8443/', 'https://127.0.0.1/', 'https://2130706433/', 'https://[::1]/', 'https://localhost/', 'https://cam.local/', 'https://a.example\\@b.example/', null]) assert.equal(safe(u), false, String(u));
   assert.equal(safe('https://www.example.org/webcam?x=1'), true);
   for (const c of loadWorldCams()) if (c.pageUrl) assert.ok(safe(c.pageUrl), c.id);
-  assert.match(src, /if \(isApprovedMediaUrl\(c\.imageUrl\)\)/);
+  const feeds = new Function(`return ${src.match(/const IMAGE_FEEDS = (\[[\s\S]*?\n\]);/)[1]}`)();
+  const embeds = (u) => isApprovedMediaUrl(u) || (!u.includes('..') && feeds.some((re) => re.test(u)));
+  for (const u of ['https://s3-eu-west-1.amazonaws.com/other-bucket/a.jpg', 'https://s3-eu-west-1.amazonaws.com.evil.example/jamcams.tfl.gov.uk/a.jpg', 'https://www.hko.gov.hk/wxinfo/../x.jpg', 'http://www.hko.gov.hk/wxinfo/a.jpg']) assert.equal(embeds(u), false, u);
+  const sources = new Set(loadWorldCams().filter((c) => c.imageUrl && embeds(c.imageUrl)).map((c) => c.sourceId));
+  assert.ok(!sources.has('osm-webcams'), 'images behind OpenStreetMap entries are never embedded');
+  assert.ok(sources.has('tfl-jamcams') && sources.has('hko-weather-cams'));
+  // Every image address goes through the check before it reaches an <img>.
+  assert.match(src, /const hasImage = \(c\) => isSg\(c\) \|\| isEmbeddableImageUrl\(c\.imageUrl\);/);
+  assert.equal((src.match(/img\.src = /g) || []).length, 3);
+  assert.match(src, /if \(!isEmbeddableImageUrl\(u\)\) throw/);
+});
+
+test('world catalogue: COAST means close to the sea', async () => {
+  const { coastDistanceKm } = await import('../tools/normalize-world.mjs');
+  assert.ok(coastDistanceKm(45.88, 6.74) > 100, 'a land border is not a coast');
+  assert.ok(coastDistanceKm(-37.66, 176.17) < 6);
+  const osm = loadWorldCams().filter((c) => c.sourceId === 'osm-webcams');
+  assert.ok(osm.filter((c) => c.category === 'COAST').length < 200);
+  assert.ok(osm.some((c) => c.category === 'OTHER'));
+});
+
+test('docs/places.json: valid coordinates, biggest places first, licence named', () => {
+  const j = JSON.parse(readFileSync(join(ROOT, 'docs', 'places.json'), 'utf8'));
+  assert.match(j.source, /GeoNames.*CC BY 4\.0/);
+  assert.ok(j.places.length > 3000);
+  for (const [name, lat, lon] of j.places) assert.ok(name && Math.abs(lat) <= 90 && Math.abs(lon) <= 180, name);
+  assert.match(readFileSync(join(ROOT, 'docs', 'index.html'), 'utf8'), /GeoNames \(CC BY 4\.0\)/);
 });
