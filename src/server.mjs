@@ -124,7 +124,8 @@ export function createServer({ index = new CamIndex(), limiter = new RateLimiter
       res.setHeader('X-RateLimit-Remaining', String(rl.remaining));
       if (!rl.ok) { res.setHeader('Retry-After', String(Math.ceil(rl.resetMs / 1000))); return err(req, res, 429, 'rate limit exceeded'); }
 
-      const url = new URL(req.url, 'http://localhost');
+      let url;
+      try { url = new URL(req.url, 'http://localhost'); } catch { return err(req, res, 400, 'bad request'); }
       const p = url.pathname.replace(/\/+$/, '') || '/';
       const sp = url.searchParams;
       const limit = clamp(Math.trunc(num(sp.get('limit'), 20)), 1, 500);
