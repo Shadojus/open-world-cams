@@ -12,28 +12,34 @@ It is a **directory, not a mirror**: records carry coordinates, bearing, operato
 
 ## Quick start
 
+Install from this repository; it is the only official source.
+
 ```bash
 # CLI (Node >= 22.5)
-npx @shadojus/open-world-cams near 60.17 24.94 --radius 50
-npx @shadojus/open-world-cams near 60.17,24.94 --radius 50 --live
-npx @shadojus/open-world-cams search volcano --category VOLCANO
-npx @shadojus/open-world-cams cone ct-d01-086 --range 2     # GeoJSON viewing cone
+npx github:Shadojus/open-world-cams near 60.17 24.94 --radius 50
+npx github:Shadojus/open-world-cams near 60.17,24.94 --radius 50 --live
+npx github:Shadojus/open-world-cams search volcano --category VOLCANO
+npx github:Shadojus/open-world-cams cone ct-d01-086 --range 2     # GeoJSON viewing cone
 
 # REST API on 127.0.0.1:8787
-npx @shadojus/open-world-cams serve
+npx github:Shadojus/open-world-cams serve
 curl "http://localhost:8787/v1/cams/near?lat=60.17&lon=24.94&radius_km=50&live=1"
 
 # MCP (stdio, JSON-RPC 2.0, protocolVersion 2024-11-05)
-npx @shadojus/open-world-cams --mcp
+npx github:Shadojus/open-world-cams --mcp
 ```
 
 MCP client config:
 
 ```json
-{ "mcpServers": { "world-cams": { "command": "npx", "args": ["-y", "@shadojus/open-world-cams", "--mcp"] } } }
+{ "mcpServers": { "world-cams": { "command": "npx", "args": ["-y", "github:Shadojus/open-world-cams", "--mcp"] } } }
 ```
 
 Python (>= 3.9, stdlib only):
+
+```bash
+pip install "git+https://github.com/Shadojus/open-world-cams#subdirectory=python"
+```
 
 ```python
 from shadojus_world_cams import WorldCams
@@ -96,7 +102,7 @@ Every seed record was verified against the operator at curation time (`verifiedA
 ## Legal & security policy
 
 - **Official, public, intentionally published cameras only.** No private, unsecured, default-credential, IoT, home or RTSP cameras, ever. No scraping of third-party aggregators.
-- **`ALLOWED_CAM_HOSTS` + `isApprovedMediaUrl(url)`** gate every URL: HTTPS only, exact allow-listed hostname (no wildcards or suffix matches), no raw IP literals (v4/v6/numeric), no embedded credentials, no custom ports. The host list must equal the union of `allowedHosts` in `data/SOURCES.json` (tested).
+- **`ALLOWED_CAM_HOSTS` + `isApprovedMediaUrl(url)`** gate every URL: HTTPS only, exact allow-listed hostname (no wildcards or suffix matches), no raw IP literals (v4/v6/numeric), no embedded credentials, no custom ports. The host list must equal the union of `allowedHosts` in `data/SOURCES.json` (tested). It covers the curated directory that the CLI, REST API, MCP server, Python client and explorer serve. The bundled world catalogue (`loadWorldCams()`) is broader: it also carries OpenStreetMap webcam entries (`osm-webcams`) whose links lead to third-party sites, so treat those URLs as unverified external links and pass them through `isApprovedMediaUrl` before fetching anything.
 - **Never re-host.** The library, server and CLI return operator URLs; the explorer hotlinks with `referrerpolicy="no-referrer"` under a strict CSP. `checkCamHealth` sends a HEAD (or 1-byte ranged GET) to an approved URL, reads status/headers only and discards the body.
 - **Attribution travels with the data.** `operator`, `license` and `attribution` are mandatory; show them wherever you show a camera. Licences apply to the operators' imagery — this repository's MIT licence covers only the code and the directory metadata.
 - Be a polite client: respect each operator's refresh interval (`refreshSeconds`) and terms; Digitraffic requests carry a `Digitraffic-User` header.

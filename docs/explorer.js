@@ -106,7 +106,7 @@ function renderInspector() {
   for (const [k, v] of rows) { dl.append(el("dt", {}, k), el("dd", {}, v == null ? "—" : String(v))); }
   $("i-attr").textContent = c.attribution || "—";
   const a = $("i-link"); a.textContent = "Open official page ↗";
-  if (typeof c.pageUrl === "string" && c.pageUrl.startsWith("https://")) { a.href = c.pageUrl; a.hidden = false; } else { a.removeAttribute("href"); a.hidden = true; }
+  if (isApprovedMediaUrl(c.pageUrl)) { a.href = c.pageUrl; a.hidden = false; } else { a.removeAttribute("href"); a.hidden = true; }
   const pv = $("i-preview"); pv.textContent = ""; pv.hidden = true;
   const badge = $("i-badge"), live = $("i-live"); badge.hidden = true; live.hidden = true; live.textContent = "";
   let img = null;
@@ -169,10 +169,10 @@ function snippets() {
   const c = state.sel;
   const lat = c ? c.lat : 60.17, lon = c ? c.lon : 24.94;
   return {
-    npx: `npx @shadojus/open-world-cams near ${lat} ${lon} --radius 50`,
+    npx: `npx github:Shadojus/open-world-cams near ${lat} ${lon} --radius 50`,
     curl: `curl "http://localhost:8787/v1/cams/near?lat=${lat}&lon=${lon}&radius_km=50"`,
-    MCP: JSON.stringify({ mcpServers: { "world-cams": { command: "npx", args: ["-y", "@shadojus/open-world-cams", "--mcp"] } } }, null, 2),
-    Python: `pip install shadojus-world-cams\n\nfrom shadojus_world_cams import WorldCams\nprint(WorldCams().near(${lat}, ${lon}, radius_km=50))`
+    MCP: JSON.stringify({ mcpServers: { "world-cams": { command: "npx", args: ["-y", "github:Shadojus/open-world-cams", "--mcp"] } } }, null, 2),
+    Python: `pip install "git+https://github.com/Shadojus/open-world-cams#subdirectory=python"\n\nfrom shadojus_world_cams import WorldCams\nprint(WorldCams().near(${lat}, ${lon}, radius_km=50))`
   };
 }
 function renderSnippet() {

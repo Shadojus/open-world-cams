@@ -105,9 +105,11 @@ export class CamIndex {
 }
 
 let _liveCache = { fetchedAt: 0, cams: null };
+let _livePending = null; // concurrent callers share one upstream request
 
 export function clearLiveCache() {
   _liveCache = { fetchedAt: 0, cams: null };
+  _livePending = null;
 }
 
 /**
@@ -124,8 +126,13 @@ export async function getLiveIndex({
   const ts = now();
   let liveCams = _liveCache.cams;
   if (!liveCams || ts - _liveCache.fetchedAt >= ttlMs) {
-    liveCams = await digitraffic.fetchLiveCams({ fetchImpl, timeoutMs });
-    _liveCache = { fetchedAt: ts, cams: liveCams };
+    const pending = _livePending ??= digitraffic.fetchLiveCams({ fetchImpl, timeoutMs });
+    try {
+      liveCams = await pending;
+      _liveCache = { fetchedAt: ts, cams: liveCams };
+    } finally {
+      if (_livePending === pending) _livePending = null;
+    }
   }
   const merged = new Map(baseIndex.cams.map((c) => [c.id, c]));
   for (const c of liveCams) {
