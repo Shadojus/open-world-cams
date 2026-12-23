@@ -8,7 +8,7 @@ A zero-dependency directory of **officially published public cameras** — road-
 
 It is a **directory, not a mirror**: records carry coordinates, bearing, operator, licence and attribution plus a link to the operator's own page or image URL. **This project never re-hosts, proxies, caches or records camera imagery.**
 
-**Live Tool:** <https://open-world-cams.shadojus.com> (part of [shadojus.com/open](https://shadojus.com/open)) · Static Explorer: [`docs/`](docs/index.html) — dark-instrument world map with directional view cones, category filters and live Digitraffic status.
+**Live Tool:** <https://open-world-cams.shadojus.com> (part of [shadojus.com/open](https://shadojus.com/open)) · Static Explorer: [`docs/`](docs/index.html) — dark-instrument world map of the full catalog with clusters, pinch zoom, directional view cones (where the operator or OpenStreetMap publishes a bearing), category filters and live Digitraffic status. Coastlines: Natural Earth (public domain).
 
 ## Quick start
 

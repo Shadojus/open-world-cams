@@ -97,6 +97,32 @@ test('docs/cams.json mirrors data/seed.json', () => {
   assert.equal(readFileSync(join(ROOT, 'docs', 'cams.json'), 'utf8'), readFileSync(join(ROOT, 'data', 'seed.json'), 'utf8'));
 });
 
+test('docs world catalog mirrors data/ and is already normalised', async () => {
+  const { gunzipSync } = await import('node:zlib');
+  const { normalizeRow } = await import('../tools/normalize-world.mjs');
+  const gz = readFileSync(join(ROOT, 'data', 'cameras-world.json.gz'));
+  assert.ok(gz.equals(readFileSync(join(ROOT, 'docs', 'cameras-world.json.gz'))));
+  const doc = JSON.parse(gunzipSync(gz).toString('utf8'));
+  assert.equal(doc.cams.length, doc.count);
+  assert.equal(new Set(doc.cams.map((r) => r[0])).size, doc.count);
+  for (const row of doc.cams) {
+    assert.deepEqual(normalizeRow(row), row);
+    assert.ok(!/^(traffic|area|town|parking|street)$/i.test(row[2]), `${row[0]} has a bare tag as name`);
+  }
+});
+
+test('docs/land.json rings stay in range and never jump across the date line', () => {
+  const { rings } = JSON.parse(readFileSync(join(ROOT, 'docs', 'land.json'), 'utf8'));
+  assert.ok(rings.length > 200);
+  for (const r of rings) {
+    assert.equal(r.length % 2, 0);
+    for (let i = 0; i < r.length; i += 2) {
+      assert.ok(Math.abs(r[i + 1]) <= 90);
+      if (i && r[i + 1] > -60) assert.ok(Math.abs(r[i] - r[i - 2]) < 180);
+    }
+  }
+});
+
 test('no repo text file contains credentialed, raw-IP or rtsp URLs', () => {
   const walk = (d) => readdirSync(d).flatMap((n) => {
     if (['.git', 'node_modules'].includes(n)) return [];
