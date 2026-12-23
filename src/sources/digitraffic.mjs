@@ -3,6 +3,7 @@
 // Docs: https://www.digitraffic.fi/en/road-traffic/#weather-cameras
 // Digitraffic asks clients to send a `Digitraffic-User` header.
 import { isApprovedMediaUrl } from '../policy.mjs';
+import { cleanText, fetchJson } from './http.mjs';
 
 export const SOURCE_ID = 'digitraffic-fi';
 export const BASE = 'https://tie.digitraffic.fi/api/weathercam/v1';
@@ -19,15 +20,7 @@ export function categoryFor(name) {
   return 'TRAFFIC';
 }
 
-async function getJson(url, { fetchImpl = fetch, timeoutMs = 10000 } = {}) {
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), timeoutMs);
-  try {
-    const res = await fetchImpl(url, { headers: HEADERS, signal: ctl.signal });
-    if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
-    return await res.json();
-  } finally { clearTimeout(t); }
-}
+const getJson = (url, { fetchImpl = fetch, timeoutMs = 10000 } = {}) => fetchJson(url, { headers: HEADERS, fetchImpl, timeoutMs });
 
 export const fetchStations = (opts) => getJson(`${BASE}/stations`, opts);
 
@@ -49,14 +42,15 @@ export function toCams(detail, { overrides = {}, license } = {}) {
   const coords = detail?.geometry?.coordinates;
   if (!coords || !p?.id) return [];
   const [lon, lat] = coords;
-  const place = p.names?.en ?? p.names?.fi ?? p.name;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [];
+  const place = cleanText(p.names?.en ?? p.names?.fi ?? p.name);
   const out = [];
   for (const preset of p.presets ?? []) {
     if (preset.inCollection === false) continue;
     if (!PRESET_ID_RE.test(preset.id)) continue;
     const imageUrl = `https://weathercam.digitraffic.fi/${preset.id}.jpg`;
     const o = overrides[preset.id] ?? {};
-    const label = preset.presentationName ? `${place} → ${preset.presentationName}` : place;
+    const label = preset.presentationName ? `${place} → ${cleanText(preset.presentationName)}` : place;
     out.push({
       id: `fi-${preset.id}`,
       sourceId: SOURCE_ID,

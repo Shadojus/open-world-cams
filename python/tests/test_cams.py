@@ -7,6 +7,7 @@ import json
 import math
 import sys
 import unittest
+import urllib.request
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -22,6 +23,8 @@ from shadojus_world_cams.client import (
     VALID_CATEGORIES,
     VALID_MEDIA_TYPES,
     WorldCams,
+    _ApprovedRedirects,
+    _clean_text,
     cone_geometry,
     destination_point,
     haversine_km,
@@ -404,7 +407,7 @@ class TestWorldCams(unittest.TestCase):
         with self.assertRaises(ValueError):
             WorldCams.live_digitraffic("C123")  # Must have 5 digits
 
-    @patch("urllib.request.urlopen")
+    @patch("shadojus_world_cams.client._opener.open")
     def test_live_digitraffic_mocked_fetch_gzip(self, mock_urlopen):
         payload = json.dumps({
             "id": "C01501",
@@ -427,7 +430,7 @@ class TestWorldCams(unittest.TestCase):
         self.assertEqual(req.headers.get("Digitraffic-user"), "open-world-cams")
         self.assertEqual(req.headers.get("Accept-encoding"), "gzip")
 
-    @patch("urllib.request.urlopen")
+    @patch("shadojus_world_cams.client._opener.open")
     def test_live_digitraffic_all_stations(self, mock_urlopen):
         payload = json.dumps({
             "type": "FeatureCollection",
@@ -452,6 +455,33 @@ class TestWorldCams(unittest.TestCase):
         self.assertEqual(req.full_url, "https://tie.digitraffic.fi/api/weathercam/v1/stations")
         WorldCams._live_cache_cams = None
         WorldCams._live_cache_ts = 0.0
+
+    @patch("shadojus_world_cams.client._opener.open")
+    def test_live_digitraffic_rejects_oversized_responses(self, mock_open):
+        for body in (gzip.compress(b"0" * 5000), b"0" * 5000):
+            mock_response = MagicMock()
+            mock_response.read.side_effect = lambda n, b=body: b[:n]
+            mock_response.headers = {"Content-Encoding": "gzip"} if body[:2] == b"\x1f\x8b" else {}
+            mock_response.__enter__.return_value = mock_response
+            mock_open.return_value = mock_response
+            with patch("shadojus_world_cams.client.MAX_JSON_BYTES", 1000):
+                with self.assertRaisesRegex(ValueError, "too large"):
+                    WorldCams.live_digitraffic("C01501")
+
+    def test_redirects_stay_on_the_allow_list(self):
+        handler = _ApprovedRedirects()
+        req = urllib.request.Request("https://tie.digitraffic.fi/a")
+        for bad in ("http://tie.digitraffic.fi/b", "https://127.0.0.1/", "https://evil.example/"):
+            with self.assertRaisesRegex(ValueError, "not approved"):
+                handler.redirect_request(req, None, 302, "Found", {}, bad)
+        self.assertIsNotNone(handler.redirect_request(req, None, 302, "Found", {}, "https://tie.digitraffic.fi/b"))
+
+    def test_untrusted_text_and_ids(self):
+        self.assertEqual(_clean_text("A\x1b[31mB\u202eC\n"), "A [31mB C")
+        with self.assertRaises(ValueError):
+            WorldCams.live_digitraffic("C01501\n")
+        self.assertFalse(is_approved_media_url("https://tie.digitraffic.fi/a\nb"))
+        self.assertFalse(is_approved_media_url("https://tie.digitraffic.fi\\@evil.example/"))
 
 
 class TestCLI(unittest.TestCase):

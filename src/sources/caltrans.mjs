@@ -2,6 +2,7 @@
 // Per-district JSON: https://cwwp2.dot.ca.gov/data/d{N}/cctv/cctvStatusD{NN}.json
 // Docs: https://cwwp2.dot.ca.gov/documentation/cctv/cctv.htm
 import { isApprovedMediaUrl } from '../policy.mjs';
+import { cleanText, fetchJson } from './http.mjs';
 
 export const SOURCE_ID = 'caltrans-cctv';
 export const DISTRICTS = Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
@@ -14,13 +15,7 @@ export function districtUrl(n) {
 export const HEADERS = Object.freeze({ 'User-Agent': 'open-world-cams' });
 
 export async function fetchDistrict(n, { fetchImpl = fetch, timeoutMs = 25000 } = {}) {
-  const ctl = new AbortController();
-  const t = setTimeout(() => ctl.abort(), timeoutMs);
-  try {
-    const res = await fetchImpl(districtUrl(n), { headers: HEADERS, signal: ctl.signal });
-    if (!res.ok) throw new Error(`HTTP ${res.status} for district ${n}`);
-    return await res.json();
-  } finally { clearTimeout(t); }
+  return fetchJson(districtUrl(n), { headers: HEADERS, fetchImpl, timeoutMs });
 }
 
 const MOUNTAIN_HINT = /donner|tahoe|sierra|truckee|grade|summit|pass\b|tioga|echo|kingvale|yuba|cajon|tehachapi|grapevine|siskiyou|shasta|mammoth|big pine|mt\.? |mount /i;
@@ -71,7 +66,7 @@ export function toCams(doc) {
     const lat = Number(loc.latitude), lon = Number(loc.longitude);
     if (!isApprovedMediaUrl(img) || !Number.isFinite(lat) || !Number.isFinite(lon) || lat === 0) continue;
     const d = String(loc.district).padStart(2, '0');
-    const name = `${loc.locationName}${loc.nearbyPlace ? ` (${loc.nearbyPlace})` : ''}`;
+    const name = cleanText(`${loc.locationName}${loc.nearbyPlace ? ` (${loc.nearbyPlace})` : ''}`);
     const az = extractViewingAzimuth(`${loc.locationName ?? ''} ${c.imageData?.description ?? ''}`);
     const freq = Number(c.imageData?.static?.currentImageUpdateFrequency);
     out.push({

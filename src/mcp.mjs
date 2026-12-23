@@ -8,6 +8,7 @@ export const PROTOCOL_VERSION = '2024-11-05';
 
 const catProp = { type: 'string', enum: CATEGORIES, description: 'Optional category filter' };
 const liveProp = { type: 'boolean', default: false, description: 'Merge live Digitraffic stations (5-minute cache)' };
+const clampLimit = (v) => { const n = Math.trunc(Number(v ?? 10)); return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 10; };
 export const TOOLS = [
   { name: 'cams_near', description: 'Find officially published public cameras near a coordinate, nearest first.', inputSchema: { type: 'object', properties: { lat: { type: 'number' }, lon: { type: 'number' }, radius_km: { type: 'number', default: 50 }, category: catProp, limit: { type: 'integer', default: 10 }, live: liveProp }, required: ['lat', 'lon'] } },
   { name: 'cams_search', description: 'Search cameras by name, category, country, region, operator or sourceId.', inputSchema: { type: 'object', properties: { q: { type: 'string' }, category: catProp, country: { type: 'string' }, limit: { type: 'integer', default: 10 }, live: liveProp } } },
@@ -25,11 +26,11 @@ export function createHandler({ index = new CamIndex(), healthImpl = checkCamHea
       case 'cams_near': {
         if (![a.lat, a.lon].every((v) => typeof v === 'number' && Number.isFinite(v)) || Math.abs(a.lat) > 90 || Math.abs(a.lon) > 180) return text({ error: 'lat and lon must be numbers in range' }, true);
         const idx = await resolveIndex(a);
-        return text(idx.near(a.lat, a.lon, { radiusKm: a.radius_km ?? 50, category: a.category, limit: Math.min(100, a.limit ?? 10) }));
+        return text(idx.near(a.lat, a.lon, { radiusKm: a.radius_km ?? 50, category: a.category, limit: clampLimit(a.limit) }));
       }
       case 'cams_search': {
         const idx = await resolveIndex(a);
-        return text(idx.search(a.q ?? '', { category: a.category, country: a.country, limit: Math.min(100, a.limit ?? 10) }));
+        return text(idx.search(a.q ?? '', { category: a.category, country: a.country, limit: clampLimit(a.limit) }));
       }
       case 'cam_get': { const idx = await resolveIndex(a); const c = idx.get(a.id); return c ? text(c) : text({ error: 'camera not found' }, true); }
       case 'cam_cone': { const idx = await resolveIndex(a); const c = idx.get(a.id); return c ? text(coneGeometry(c, Math.min(500, Math.max(0.01, a.range_km ?? 1)))) : text({ error: 'camera not found' }, true); }

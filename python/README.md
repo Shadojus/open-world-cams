@@ -13,8 +13,10 @@ Curated global directory of officially published public webcams with spatial sea
 ## Installation
 
 ```bash
-pip install shadojus-world-cams
+pip install "git+https://github.com/Shadojus/open-world-cams#subdirectory=python"
 ```
+
+This repository is the only official source.
 
 ## Python API
 
