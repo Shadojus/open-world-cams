@@ -41,6 +41,7 @@ VALID_CATEGORIES: frozenset[str] = frozenset({
     "OBSERVATORY",
     "PARK",
     "WATERWAY",
+    "OTHER",
 })
 
 VALID_MEDIA_TYPES: frozenset[str] = frozenset({

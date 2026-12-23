@@ -79,7 +79,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--category",
         type=str,
         default=None,
-        help="Filter by category (TRAFFIC, MOUNTAIN, VOLCANO, COAST, OBSERVATORY, PARK, WATERWAY)",
+        help="Filter by category (TRAFFIC, MOUNTAIN, VOLCANO, COAST, OBSERVATORY, PARK, WATERWAY, OTHER)",
     )
     near_parser.add_argument(
         "--limit",
