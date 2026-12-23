@@ -575,3 +575,14 @@ test('explorer: external links are plain https to public hosts, images stay on t
   for (const c of loadWorldCams()) if (c.pageUrl) assert.ok(safe(c.pageUrl), c.id);
   assert.match(src, /if \(isApprovedMediaUrl\(c\.imageUrl\)\)/);
 });
+
+test('HTTP: a request target that is no valid URL is a client error, not a server error', () => withServer({}, async (base) => {
+  const { request } = await import('node:http');
+  const { port } = new URL(base);
+  for (const path of ['//', 'http://[::1']) {
+    const status = await new Promise((resolve, reject) => {
+      request({ host: '127.0.0.1', port, path }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject).end();
+    });
+    assert.equal(status, 400, path);
+  }
+}));
