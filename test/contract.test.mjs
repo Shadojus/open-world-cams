@@ -5,10 +5,11 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join, dirname } from 'node:path';
 import {
-  CamIndex, loadCams, loadSources, ALLOWED_CAM_HOSTS, CATEGORIES, isApprovedMediaUrl, validateCam,
+  CamIndex, loadCams, loadWorldCams, loadSources, ALLOWED_CAM_HOSTS, CATEGORIES, isApprovedMediaUrl, validateCam,
   haversineKm, bearingDeg, coneGeometry, checkCamHealth, getLiveIndex, clearLiveCache, digitraffic, caltrans,
 } from '../src/index.mjs';
 import { createServer, RateLimiter, rateKey } from '../src/server.mjs';
+import { fetchJson } from '../src/sources/http.mjs';
 import { createHandler, PROTOCOL_VERSION } from '../src/mcp.mjs';
 import { run as runCli } from '../src/cli.mjs';
 import { buildDb, boxQuery } from '../tools/build-data.mjs';
@@ -456,3 +457,77 @@ test('python bundled data mirrors data/seed.json and SOURCES.json', () => {
   assert.equal(py('SOURCES.json'), readFileSync(join(ROOT, 'data', 'SOURCES.json'), 'utf8'));
 });
 
+
+// ---------- untrusted input ----------
+const jsonStream = (text, status = 200, headers = {}) => new Response(status < 300 ? text : null, { status, headers });
+
+test('live adapters: redirects stay on the allow-list and bodies are capped', async () => {
+  const seen = [];
+  const redirect = (to) => async (u) => { seen.push(u); return u === to ? jsonStream('{"ok":1}') : jsonStream('', 302, { location: to }); };
+  await assert.rejects(digitraffic.fetchStation('C01503', { fetchImpl: redirect('http://127.0.0.1/x') }), /not approved/);
+  await assert.rejects(caltrans.fetchDistrict(3, { fetchImpl: redirect('https://evil.example/x') }), /not approved/);
+  assert.equal(seen.length, 2, 'the redirect target is never requested');
+  assert.deepEqual(await digitraffic.fetchStation('C01503', { fetchImpl: redirect('https://tie.digitraffic.fi/moved') }), { ok: 1 });
+  await assert.rejects(fetchJson('https://tie.digitraffic.fi/x', { fetchImpl: async () => jsonStream(`"${'a'.repeat(200)}"`), maxBytes: 100 }), /too large/);
+});
+
+test('live adapters: control and bidi characters never reach a camera name', () => {
+  const [cam] = digitraffic.toCams({
+    geometry: { coordinates: [24, 60] },
+    properties: { id: 'C01503', name: 'x', names: { en: 'A\u001b[31mB' }, presets: [{ id: 'C0150301', presentationName: 'C\u202eD\n' }] },
+  });
+  assert.equal(cam.name, 'A [31mB → C D');
+});
+
+test('getLiveIndex: concurrent callers share one upstream request', async () => {
+  clearLiveCache();
+  let fetches = 0;
+  const fetchImpl = async () => { fetches++; await new Promise((r) => setTimeout(r, 20)); return jsonStream('{"type":"FeatureCollection","features":[]}'); };
+  await Promise.all([1, 2, 3].map(() => getLiveIndex({ baseIndex: index, fetchImpl })));
+  assert.equal(fetches, 1);
+  clearLiveCache();
+});
+
+test('RateLimiter memory is bounded', () => {
+  const rl = new RateLimiter({ max: 1, maxKeys: 3, now: () => 0 });
+  for (let i = 0; i < 50; i++) rl.take(`10.0.0.${i}`);
+  assert.equal(rl.hits.size, 3);
+  assert.equal(rl.take('10.0.0.49').ok, false, 'recent clients stay limited');
+});
+
+test('HTTP: repeated health requests probe the operator once', async () => {
+  let probes = 0;
+  await withServer({ healthImpl: async (c) => { probes++; return { id: c.id, ok: true }; } }, async (base) => {
+    for (let i = 0; i < 3; i++) assert.equal((await fetch(`${base}/v1/cams/${cams[0].id}/health`)).status, 200);
+  });
+  assert.equal(probes, 1);
+});
+
+test('MCP: out-of-range limits are clamped', async () => {
+  const h = createHandler({ index });
+  const count = async (limit) => JSON.parse((await h({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'cams_near', arguments: { lat: 0, lon: 0, radius_km: 30000, limit } } })).result.content[0].text).length;
+  assert.equal(await count(-1), 0);
+  assert.equal(await count(5), 5);
+  assert.equal(await count(undefined), 10);
+  assert.ok(await count(1e9) <= 100);
+});
+
+test('world catalogue: https links only, no credentials, ports, IP hosts or control characters', () => {
+  const world = loadWorldCams();
+  assert.ok(world.length > 8000);
+  for (const c of world) {
+    assert.ok(!/[\u0000-\u001f\u007f-\u009f<>]/.test(`${c.id}${c.name}${c.operator}`), c.id);
+    for (const link of [c.pageUrl, c.imageUrl].filter(Boolean)) {
+      const u = new URL(link);
+      assert.ok(u.protocol === 'https:' && !u.username && !u.password && !u.port, c.id);
+      assert.ok(!u.hostname.startsWith('[') && !/^[\d.]+$/.test(u.hostname) && !/(^|\.)(localhost|local|internal|lan)$/.test(u.hostname), c.id);
+    }
+  }
+});
+
+test('docs install from this repository', () => {
+  for (const f of ['README.md', 'python/README.md', 'docs/explorer.js']) {
+    const t = readFileSync(join(ROOT, f), 'utf8');
+    assert.ok(!/npx (-y )?@shadojus|"@shadojus\/|pip install shadojus/.test(t), f);
+  }
+});

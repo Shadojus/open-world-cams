@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import gzip
 import ipaddress
 import json
 import math
@@ -11,6 +10,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple, Union
 from urllib.parse import urlparse
 import urllib.request
+import zlib
 
 EARTH_RADIUS_KM: float = 6371.0088
 
@@ -50,6 +50,37 @@ VALID_MEDIA_TYPES: frozenset[str] = frozenset({
 })
 
 
+# Every upstream response is untrusted input: cap its size and clean its text.
+MAX_JSON_BYTES: int = 32 * 1024 * 1024
+_UNSAFE_TEXT = re.compile("[\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069]+")
+
+
+def _clean_text(value: Any, limit: int = 200) -> str:
+    return _UNSAFE_TEXT.sub(" ", str(value)).strip()[:limit]
+
+
+def _gunzip_bounded(raw: bytes) -> bytes:
+    decoder = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    data = decoder.decompress(raw, MAX_JSON_BYTES + 1)
+    if len(data) > MAX_JSON_BYTES:
+        raise ValueError("response too large")
+    if not decoder.eof:
+        raise ValueError("truncated gzip response")
+    return data
+
+
+class _ApprovedRedirects(urllib.request.HTTPRedirectHandler):
+    """Follow redirects only while every hop stays on the allow-list."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
+        if not is_approved_media_url(newurl):
+            raise ValueError("redirect not approved")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_opener = urllib.request.build_opener(_ApprovedRedirects)
+
+
 def _is_ip_literal(host: str) -> bool:
     cleaned = host.strip("[]")
     try:
@@ -71,7 +102,7 @@ def is_approved_media_url(url: Any) -> bool:
     if not isinstance(url, str):
         return False
     url_str = url.strip()
-    if not url_str:
+    if not url_str or len(url_str) > 2048 or re.search(r"[\x00-\x20\x7f\\]", url_str):
         return False
 
     try:
@@ -455,7 +486,7 @@ class WorldCams:
         if station_id is None:
             url = "https://tie.digitraffic.fi/api/weathercam/v1/stations"
         else:
-            if not isinstance(station_id, str) or not re.match(r"^C\d{5}$", station_id):
+            if not isinstance(station_id, str) or not re.fullmatch(r"C[0-9]{5}", station_id):
                 raise ValueError(f"Invalid Digitraffic station ID '{station_id}', expected format C##### (e.g. C01501)")
             url = f"https://tie.digitraffic.fi/api/weathercam/v1/stations/{station_id}"
 
@@ -467,8 +498,10 @@ class WorldCams:
                 "Accept-Encoding": "gzip",
             },
         )
-        with urllib.request.urlopen(req, timeout=timeout) as response:
-            raw = response.read()
+        with _opener.open(req, timeout=timeout) as response:
+            raw = response.read(MAX_JSON_BYTES + 1)
+            if len(raw) > MAX_JSON_BYTES:
+                raise ValueError("response too large")
             encoding = ""
             headers = getattr(response, "headers", None)
             if headers is not None and hasattr(headers, "get"):
@@ -476,7 +509,7 @@ class WorldCams:
             elif hasattr(response, "getheader"):
                 encoding = str(response.getheader("Content-Encoding") or "")
             if "gzip" in encoding.lower():
-                raw = gzip.decompress(raw)
+                raw = _gunzip_bounded(raw)
             return json.loads(raw.decode("utf-8"))
 
     @classmethod
@@ -495,15 +528,15 @@ class WorldCams:
                 continue
             lon, lat = float(coords[0]), float(coords[1])
             names = props.get("names") or {}
-            place = names.get("en") or names.get("fi") or props.get("name") or str(props.get("id"))
+            place = _clean_text(names.get("en") or names.get("fi") or props.get("name") or props.get("id"))
             for preset in props.get("presets") or []:
                 if preset.get("inCollection") is False:
                     continue
                 pid = preset.get("id")
-                if not isinstance(pid, str) or not re.match(r"^C\d{7}$", pid):
+                if not isinstance(pid, str) or not re.fullmatch(r"C[0-9]{7}", pid):
                     continue
                 img_url = f"https://weathercam.digitraffic.fi/{pid}.jpg"
-                pres_name = preset.get("presentationName")
+                pres_name = _clean_text(preset.get("presentationName") or "")
                 label = f"{place} \u2192 {pres_name}" if pres_name else str(place)
                 cams.append({
                     "id": f"fi-{pid}",

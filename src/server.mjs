@@ -19,15 +19,20 @@ export function rateKey(addr = '') {
 }
 
 export class RateLimiter {
-  constructor({ max = 120, windowMs = 60_000, now = Date.now } = {}) {
-    this.max = max; this.windowMs = windowMs; this.now = now; this.hits = new Map();
+  constructor({ max = 120, windowMs = 60_000, maxKeys = 10_000, now = Date.now } = {}) {
+    this.max = max; this.maxKeys = maxKeys; this.windowMs = windowMs; this.now = now; this.hits = new Map();
   }
   take(addr) {
     const k = rateKey(addr), t = this.now();
     let e = this.hits.get(k);
-    if (!e || t - e.start >= this.windowMs) { e = { start: t, n: 0 }; this.hits.set(k, e); }
+    if (!e || t - e.start >= this.windowMs) {
+      // Re-insert so the map stays ordered by window start; the oldest entries go first.
+      this.hits.delete(k);
+      e = { start: t, n: 0 };
+      this.hits.set(k, e);
+      while (this.hits.size > this.maxKeys) this.hits.delete(this.hits.keys().next().value);
+    }
     e.n++;
-    if (this.hits.size > 10_000) for (const [kk, v] of this.hits) if (t - v.start >= this.windowMs) this.hits.delete(kk);
     return { ok: e.n <= this.max, remaining: Math.max(0, this.max - e.n), resetMs: e.start + this.windowMs - t };
   }
 }
@@ -72,8 +77,24 @@ const num = (v, d) => (v === null || v === '' || v === undefined || !Number.isFi
 const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const isLiveParam = (sp) => sp.get('live') === '1' || sp.get('live') === 'true';
 
+/** One probe per camera and TTL, shared by all clients, so the API cannot be used to hammer an operator. */
+function cachedHealth(impl, { ttlMs = 30_000, maxKeys = 1000 } = {}) {
+  const cache = new Map();
+  return (cam) => {
+    const hit = cache.get(cam.id);
+    if (hit && Date.now() - hit.at < ttlMs) return hit.result;
+    const result = Promise.resolve(impl(cam));
+    cache.delete(cam.id);
+    cache.set(cam.id, { at: Date.now(), result });
+    while (cache.size > maxKeys) cache.delete(cache.keys().next().value);
+    result.catch(() => { if (cache.get(cam.id)?.result === result) cache.delete(cam.id); });
+    return result;
+  };
+}
+
 export function createServer({ index = new CamIndex(), limiter = new RateLimiter(), healthImpl = checkCamHealth, liveIndexImpl = getLiveIndex } = {}) {
   const sources = loadSources();
+  const health = cachedHealth(healthImpl);
   const resolveIndex = async (sp) => (isLiveParam(sp) ? liveIndexImpl({ baseIndex: index }) : index);
   const json = (req, res, status, body, extra = {}) => {
     const payload = JSON.stringify(body);
@@ -82,6 +103,7 @@ export function createServer({ index = new CamIndex(), limiter = new RateLimiter
       'Content-Type': 'application/json; charset=utf-8',
       'Access-Control-Allow-Origin': '*',
       'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
       'Cache-Control': 'public, max-age=60',
       ETag: etag, ...extra,
     };
@@ -91,7 +113,7 @@ export function createServer({ index = new CamIndex(), limiter = new RateLimiter
   };
   const err = (req, res, status, message) => json(req, res, status, { error: message }, { 'Cache-Control': 'no-store' });
 
-  return http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     try {
       if (req.method === 'OPTIONS') {
         res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS', 'Access-Control-Allow-Headers': 'If-None-Match', 'Access-Control-Max-Age': '86400' });
@@ -128,7 +150,7 @@ export function createServer({ index = new CamIndex(), limiter = new RateLimiter
         const cam = idx.get(m[1]);
         if (!cam) return err(req, res, 404, 'camera not found');
         if (m[2] === 'cone') return json(req, res, 200, coneGeometry(cam, clamp(num(sp.get('range_km'), 1), 0.01, 500)));
-        if (m[2] === 'health') return json(req, res, 200, await healthImpl(cam), { 'Cache-Control': 'no-store' });
+        if (m[2] === 'health') return json(req, res, 200, await health(cam), { 'Cache-Control': 'no-store' });
         return json(req, res, 200, cam);
       }
       return err(req, res, 404, 'not found');
@@ -136,6 +158,10 @@ export function createServer({ index = new CamIndex(), limiter = new RateLimiter
       return err(req, res, 500, 'internal error');
     }
   });
+  // Slow or stalled clients must not hold sockets (requests here have no body).
+  server.headersTimeout = 10_000;
+  server.requestTimeout = 15_000;
+  return server;
 }
 
 export function listen({ port = 8787, host = '127.0.0.1', ...opts } = {}) {
