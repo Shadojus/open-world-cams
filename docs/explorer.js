@@ -1,4 +1,6 @@
 // Open World Cams — Global Optical Telemetry explorer. No deps, no innerHTML with data.
+import { createMap } from "./map.js";
+
 export const ALLOWED_CAM_HOSTS = ["tie.digitraffic.fi","weathercam.digitraffic.fi","liikennetilanne.fintraffic.fi","cwwp2.dot.ca.gov","wzmedia.dot.ca.gov","volcanoes.usgs.gov","www.usgs.gov","www.ndbc.noaa.gov","gml.noaa.gov","www.glerl.noaa.gov","www.nps.gov","www.eso.org","archive.eso.org","images.geonet.org.nz","www.geonet.org.nz"];
 
 export function isApprovedMediaUrl(u) {
@@ -13,9 +15,18 @@ export function isApprovedMediaUrl(u) {
   return ALLOWED_CAM_HOSTS.includes(h);
 }
 
+/** A link a visitor may click (never fetched or embedded): public https host, no credentials, port or IP literal. */
+export function isSafeExternalUrl(u) {
+  if (typeof u !== "string" || u.length > 2048 || /[\x00-\x20\x7f\\]/.test(u)) return false;
+  let p;
+  try { p = new URL(u); } catch { return false; }
+  if (p.protocol !== "https:" || p.username || p.password || p.port) return false;
+  const h = p.hostname;
+  return h.includes(".") && !/^\[/.test(h) && !/^[\d.]+$/.test(h) && !/\.(localhost|local|internal|lan)\.?$/.test(h);
+}
+
 const CATS = ["TRAFFIC","MOUNTAIN","VOLCANO","COAST","OBSERVATORY","PARK","WATERWAY"];
 const COLORS = {TRAFFIC:"#00F0FF",MOUNTAIN:"#A78BFA",VOLCANO:"#F97316",COAST:"#38BDF8",OBSERVATORY:"#F472B6",PARK:"#10B981",WATERWAY:"#FACC15"};
-const NS = "http://www.w3.org/2000/svg";
 const $ = (id) => document.getElementById(id);
 const el = (tag, attrs = {}, text) => {
   const e = document.createElement(tag);
@@ -23,131 +34,20 @@ const el = (tag, attrs = {}, text) => {
   if (text != null) e.textContent = text;
   return e;
 };
-const sv = (tag, attrs = {}) => {
-  const e = document.createElementNS(NS, tag);
-  for (const k in attrs) e.setAttribute(k, attrs[k]);
-  return e;
-};
-
-// Coarse continents [lon,lat]
-const LAND = [
-  [[-168,66],[-156,71],[-140,70],[-120,70],[-95,72],[-80,70],[-62,60],[-56,52],[-66,44],[-76,38],[-81,31],[-80,25],[-90,29],[-97,26],[-98,18],[-88,16],[-83,9],[-78,8],[-86,13],[-105,20],[-112,29],[-118,34],[-124,40],[-124,48],[-135,58],[-150,60],[-165,60]],
-  [[-73,-52],[-70,-18],[-81,-5],[-78,8],[-62,10],[-50,0],[-35,-6],[-40,-22],[-58,-38],[-65,-42],[-68,-54]],
-  [[-52,60],[-30,68],[-20,80],[-60,82],[-72,77],[-56,68]],
-  [[-10,36],[-9,43],[-2,48],[4,52],[8,56],[12,56],[20,60],[22,66],[30,70],[40,68],[60,70],[100,76],[140,72],[170,70],[180,66],[160,58],[142,52],[130,42],[122,38],[122,30],[110,20],[106,10],[100,14],[104,2],[98,8],[90,22],[80,14],[72,20],[58,24],[48,30],[36,36],[28,36],[22,38],[14,44],[5,43],[-2,37]],
-  [[-17,21],[-6,36],[10,37],[32,31],[44,12],[51,12],[40,-4],[40,-15],[33,-26],[20,-35],[12,-18],[9,4],[-8,5],[-17,14]],
-  [[114,-22],[130,-12],[142,-11],[153,-26],[147,-38],[135,-35],[115,-34]],
-  [[-180,-85],[180,-85],[180,-70],[-180,-70]],
-  [[130,31],[142,40],[145,44],[140,36]],
-  [[-10,50],[2,51],[-3,58],[-6,56]],
-  [[166,-46],[174,-35],[178,-38],[170,-46]]
-];
-
+const LIST_MAX = 300;
 const state = { cams: [], filtered: [], cats: new Set(CATS), q: "", country: "", sel: null,
-  view: { cx: 180, cy: 90, z: 1 }, tab: "npx", refreshTimer: null, live: null, ctl: null };
-const map = $("map");
-const gMk = sv("g");
-const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  tab: "npx", refreshTimer: null, live: null, ctl: null };
+let map = null;
 
-function px(lon, lat) { return [lon + 180, 90 - lat]; }
-
-function buildMap() {
-  const gl = sv("g");
-  for (const poly of LAND) gl.appendChild(sv("polygon", { class: "land", points: poly.map(([a, b]) => px(a, b).join(",")).join(" ") }));
-  for (let lon = -180; lon <= 180; lon += 30) gl.appendChild(sv("line", { class: "grat", x1: lon + 180, x2: lon + 180, y1: 0, y2: 180 }));
-  for (let lat = -90; lat <= 90; lat += 30) gl.appendChild(sv("line", { class: "grat" + (lat === 0 ? " eq" : ""), x1: 0, x2: 360, y1: 90 - lat, y2: 90 - lat }));
-  map.append(gl, gMk);
-  applyView();
-}
-
-function clampView() {
-  const v = state.view;
-  v.z = Math.min(60, Math.max(1, v.z));
-  const w = 360 / v.z, h = 180 / v.z;
-  v.cx = Math.min(360 - w / 2, Math.max(w / 2, v.cx));
-  v.cy = Math.min(180 - h / 2, Math.max(h / 2, v.cy));
-}
-function applyView() {
-  clampView();
-  const v = state.view, w = 360 / v.z, h = 180 / v.z;
-  map.setAttribute("viewBox", `${v.cx - w / 2} ${v.cy - h / 2} ${w} ${h}`);
-  const s = 1 / Math.pow(v.z, 0.6);
-  for (const g of gMk.children) {
-    g.setAttribute("transform", `translate(${g.dataset.x} ${g.dataset.y}) scale(${s})`);
-  }
-  $("readout").textContent = `ZOOM ${v.z.toFixed(1)}×`;
-}
-
-function wedge(az, fov, r) {
-  const t1 = (az - fov / 2) * Math.PI / 180, t2 = (az + fov / 2) * Math.PI / 180;
-  const f = (t) => `${(r * Math.sin(t)).toFixed(3)},${(-r * Math.cos(t)).toFixed(3)}`;
-  if (fov >= 360) return `M0,${-r} A${r} ${r} 0 1 1 0,${r} A${r} ${r} 0 1 1 0,${-r}Z`;
-  return `M0,0 L${f(t1)} A${r} ${r} 0 ${fov > 180 ? 1 : 0} 1 ${f(t2)} Z`;
-}
-
-function renderMarkers() {
-  gMk.textContent = "";
-  for (const c of state.filtered) {
-    if (typeof c.lat !== "number" || typeof c.lon !== "number") continue;
-    const [x, y] = px(c.lon, c.lat), col = COLORS[c.category] || "#fff";
-    const g = sv("g", { class: "mk" + (state.sel === c ? " sel" : ""), tabindex: "0", role: "button", "aria-label": `${c.name}, ${c.country}, ${c.category}` });
-    g.dataset.x = x; g.dataset.y = y;
-    if (typeof c.azimuthDeg === "number") {
-      g.appendChild(sv("path", { class: "cone", d: wedge(c.azimuthDeg, Number(c.fovDeg) || 60, 9), fill: col, stroke: col }));
-    } else {
-      g.appendChild(sv("circle", { class: "ring", r: 2.6, stroke: col }));
-    }
-    g.appendChild(sv("circle", { class: "dot", r: 0.9, fill: col }));
-    const t = sv("title"); t.textContent = c.name; g.appendChild(t);
-    g.addEventListener("click", (e) => { if (!dragMoved) select(c, false); });
-    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(c, false); } });
-    gMk.appendChild(g);
-  }
-  applyView();
-}
-
-// pan / zoom
-let dragging = false, dragMoved = false, last = null;
-function unitsPerPx() {
-  const r = map.getBoundingClientRect(), v = state.view;
-  return Math.max((360 / v.z) / r.width, (180 / v.z) / r.height);
-}
-function zoomAt(f, clientX, clientY) {
-  const v = state.view, r = map.getBoundingClientRect();
-  if (clientX != null) {
-    const u = unitsPerPx();
-    const mx = v.cx + (clientX - r.left - r.width / 2) * u, my = v.cy + (clientY - r.top - r.height / 2) * u;
-    const nz = Math.min(60, Math.max(1, v.z * f)), k = v.z / nz;
-    v.cx = mx - (mx - v.cx) * k; v.cy = my - (my - v.cy) * k; v.z = nz;
-  } else v.z *= f;
-  applyView();
-}
-function initMapInput() {
-  map.addEventListener("wheel", (e) => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, e.clientX, e.clientY); }, { passive: false });
-  map.addEventListener("pointerdown", (e) => { dragging = true; dragMoved = false; last = [e.clientX, e.clientY]; });
-  window.addEventListener("pointermove", (e) => {
-    if (!dragging) return;
-    const dx = e.clientX - last[0], dy = e.clientY - last[1];
-    if (Math.abs(dx) + Math.abs(dy) > 2) { dragMoved = true; map.classList.add("drag"); }
-    if (!dragMoved) return;
-    const u = unitsPerPx();
-    state.view.cx -= dx * u; state.view.cy -= dy * u; last = [e.clientX, e.clientY]; applyView();
+function initMap() {
+  map = createMap($("map"), {
+    colors: COLORS,
+    onSelect: (c) => select(c, false),
+    onView: (v) => { $("readout").textContent = `ZOOM ${v.zoom < 10 ? v.zoom.toFixed(1) : Math.round(v.zoom)}× · ${v.lat.toFixed(1)}°, ${v.lon.toFixed(1)}°`; }
   });
-  window.addEventListener("pointerup", () => { dragging = false; map.classList.remove("drag"); setTimeout(() => { dragMoved = false; }, 0); });
-  $("zin").addEventListener("click", () => zoomAt(1.5));
-  $("zout").addEventListener("click", () => zoomAt(1 / 1.5));
-  $("zreset").addEventListener("click", () => { state.view = { cx: 180, cy: 90, z: 1 }; applyView(); });
-  map.addEventListener("keydown", (e) => {
-    if (e.target !== map) return;
-    const u = 20 / state.view.z;
-    if (e.key === "+" || e.key === "=") zoomAt(1.5);
-    else if (e.key === "-") zoomAt(1 / 1.5);
-    else if (e.key === "ArrowLeft") { state.view.cx -= u; applyView(); }
-    else if (e.key === "ArrowRight") { state.view.cx += u; applyView(); }
-    else if (e.key === "ArrowUp") { state.view.cy -= u; applyView(); }
-    else if (e.key === "ArrowDown") { state.view.cy += u; applyView(); }
-  });
-  map.setAttribute("tabindex", "0");
+  $("zin").addEventListener("click", () => map.zoomAt(1.8));
+  $("zout").addEventListener("click", () => map.zoomAt(1 / 1.8));
+  $("zreset").addEventListener("click", () => map.reset());
 }
 
 // filters
@@ -175,18 +75,19 @@ function refilter() {
   const q = state.q.trim().toLowerCase();
   state.filtered = state.cams.filter((c) =>
     state.cats.has(c.category) && (!state.country || c.country === state.country) &&
-    (!q || [c.name, c.country, c.operator].some((s) => String(s || "").toLowerCase().includes(q))));
-  $("count").textContent = `${state.filtered.length} / ${state.cams.length} CAMS`;
-  renderList(); renderMarkers();
+    (!q || [c.name, c.country, countryName(c.country), c.operator].some((s) => String(s || "").toLowerCase().includes(q))));
+  const n = state.filtered.length;
+  $("count").textContent = `${n.toLocaleString("en")} / ${state.cams.length.toLocaleString("en")} CAMS` + (n > LIST_MAX ? ` · first ${LIST_MAX} listed, all on the map` : "");
+  renderList(); map.setCams(state.filtered);
 }
 function renderList() {
   const ul = $("list"); ul.textContent = "";
-  for (const c of state.filtered.slice(0, 300)) {
+  for (const c of state.filtered.slice(0, LIST_MAX)) {
     const li = el("li");
     const b = el("button", { type: "button" });
     if (c === state.sel) b.setAttribute("aria-current", "true");
     const sw = el("span", { class: "sw" }); sw.style.background = COLORS[c.category] || "#fff";
-    b.append(sw, el("span", {}, `${c.name} — ${c.country}`));
+    b.append(sw, el("span", {}, `${c.name} — ${countryName(c.country)}`));
     b.addEventListener("click", () => select(c, true));
     li.appendChild(b); ul.appendChild(li);
   }
@@ -195,14 +96,14 @@ function renderList() {
 // inspector
 function select(c, center) {
   state.sel = c;
-  if (center && typeof c.lat === "number") {
-    const [x, y] = px(c.lon, c.lat); state.view.cx = x; state.view.cy = y; if (state.view.z < 4) state.view.z = 4; applyView();
-  }
-  for (const g of gMk.children) g.classList.toggle("sel", false);
-  renderList(); renderMarkers(); renderInspector(); renderSnippet();
+  map.setSelected(c);
+  if (center) map.show(c);
+  renderList(); renderInspector(); renderSnippet();
 }
 function stopRefresh() { clearInterval(state.refreshTimer); state.refreshTimer = null; if (state.ctl) state.ctl.abort(); }
 function bust(u) { return u + (u.includes("?") ? "&" : "?") + "t=" + Date.now(); }
+
+function externalHost(u) { try { return new URL(u).hostname; } catch { return ""; } }
 
 function renderInspector() {
   const c = state.sel; stopRefresh();
@@ -210,20 +111,24 @@ function renderInspector() {
   if (!c) return;
   $("i-name").textContent = c.name;
   const tag = $("i-cat"); tag.textContent = c.category; tag.style.setProperty("--c", COLORS[c.category] || "#fff");
-  const rows = [["Country", c.country], ["Coords", `${c.lat}, ${c.lon}`],
+  const rows = [["Country", countryName(c.country)], ["Coords", `${c.lat}, ${c.lon}`],
     ["Azimuth", typeof c.azimuthDeg === "number" ? `${c.azimuthDeg}°` : "n/a"], ["FOV", `${Number(c.fovDeg) || 60}°`],
     ["Operator", c.operator], ["License", c.license], ["Media", c.mediaType]];
   const dl = $("i-dl"); dl.textContent = "";
   for (const [k, v] of rows) { dl.append(el("dt", {}, k), el("dd", {}, v == null ? "—" : String(v))); }
   $("i-attr").textContent = c.attribution || "—";
-  const a = $("i-link"); a.textContent = "Open official page ↗";
-  if (isApprovedMediaUrl(c.pageUrl)) { a.href = c.pageUrl; a.hidden = false; } else { a.removeAttribute("href"); a.hidden = true; }
+  const a = $("i-link"); const official = isApprovedMediaUrl(c.pageUrl);
+  a.textContent = official ? "Open official page ↗" : `Open external site: ${externalHost(c.pageUrl)} ↗`;
+  if (official || isSafeExternalUrl(c.pageUrl)) { a.href = c.pageUrl; a.hidden = false; } else { a.removeAttribute("href"); a.hidden = true; }
   const pv = $("i-preview"); pv.textContent = ""; pv.hidden = true;
   const badge = $("i-badge"), live = $("i-live"); badge.hidden = true; live.hidden = true; live.textContent = "";
   let img = null;
   if (isApprovedMediaUrl(c.imageUrl)) {
     img = el("img", { referrerpolicy: "no-referrer", loading: "lazy", alt: `Preview: ${c.name}`, src: c.imageUrl });
+    img.addEventListener("error", () => { pv.textContent = ""; pv.appendChild(el("p", { class: "muted note" }, "The operator's image is not reachable right now. Try the link below.")); }, { once: true });
     pv.appendChild(img); pv.hidden = false;
+  } else {
+    pv.appendChild(el("p", { class: "muted note" }, "This operator shows the image on its own page only.")); pv.hidden = false;
   }
   if (c.sourceId === "digitraffic-fi" && /^fi-C\d{7}$/.test(c.id)) {
     liveDigitraffic(c, img);
@@ -307,22 +212,45 @@ function buildTabs() {
   });
 }
 
-async function init() {
-  buildMap(); initMapInput(); buildChips(); buildTabs(); renderSnippet();
-  $("q").addEventListener("input", (e) => { state.q = e.target.value; refilter(); });
-  $("country").addEventListener("change", (e) => { state.country = e.target.value; refilter(); });
-  probe();
+const regions = typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(["en"], { type: "region" }) : null;
+function countryName(cc) {
+  try { return (/^[A-Z]{2}$/.test(cc) && regions?.of(cc)) || cc || "—"; } catch { return cc; }
+}
+
+/** Full catalog (gzipped rows); falls back to the small verified seed when gunzip is unavailable. */
+async function loadCatalog() {
   try {
+    const r = await fetch("cameras-world.json.gz");
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const blob = await r.blob();
+    const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
+    // Some servers already unpack .gz files on the way, so look at the bytes instead of the name.
+    const raw = head[0] === 0x1f && head[1] === 0x8b ? blob.stream().pipeThrough(new DecompressionStream("gzip")) : blob;
+    const doc = await new Response(raw).json();
+    return doc.cams.map((row) => Object.fromEntries(doc.fields.map((f, i) => [f, row[i]])));
+  } catch {
     const r = await fetch("cams.json");
     if (!r.ok) throw new Error("HTTP " + r.status);
-    const j = await r.json();
-    state.cams = Array.isArray(j.cams) ? j.cams : [];
+    return (await r.json()).cams;
+  }
+}
+
+async function init() {
+  initMap(); buildChips(); buildTabs(); renderSnippet();
+  let typing = 0;
+  const show = () => { refilter(); if (state.q.trim() || state.country) map.fit(state.filtered); else map.reset(); };
+  $("q").addEventListener("input", (e) => { clearTimeout(typing); typing = setTimeout(() => { state.q = e.target.value; show(); }, 180); });
+  $("country").addEventListener("change", (e) => { state.country = e.target.value; show(); });
+  fetch("land.json").then((r) => r.json()).then((j) => map.setLand(j.rings)).catch(() => {});
+  probe();
+  try {
+    state.cams = await loadCatalog();
   } catch (e) {
-    $("count").textContent = "Could not load cams.json";
+    $("count").textContent = "Could not load the camera catalog";
     return;
   }
   const sel = $("country");
-  for (const k of [...new Set(state.cams.map((c) => c.country).filter(Boolean))].sort()) sel.appendChild(el("option", { value: k }, k));
+  for (const k of [...new Set(state.cams.map((c) => c.country).filter(Boolean))].map((k) => [k, countryName(k)]).sort((a, b) => a[1].localeCompare(b[1], "en"))) sel.appendChild(el("option", { value: k[0] }, k[1]));
   updateCounts(); refilter();
 }
 init();

@@ -98,6 +98,32 @@ test('docs/cams.json mirrors data/seed.json', () => {
   assert.equal(readFileSync(join(ROOT, 'docs', 'cams.json'), 'utf8'), readFileSync(join(ROOT, 'data', 'seed.json'), 'utf8'));
 });
 
+test('docs world catalog mirrors data/ and is already normalised', async () => {
+  const { gunzipSync } = await import('node:zlib');
+  const { normalizeRow } = await import('../tools/normalize-world.mjs');
+  const gz = readFileSync(join(ROOT, 'data', 'cameras-world.json.gz'));
+  assert.ok(gz.equals(readFileSync(join(ROOT, 'docs', 'cameras-world.json.gz'))));
+  const doc = JSON.parse(gunzipSync(gz).toString('utf8'));
+  assert.equal(doc.cams.length, doc.count);
+  assert.equal(new Set(doc.cams.map((r) => r[0])).size, doc.count);
+  for (const row of doc.cams) {
+    assert.deepEqual(normalizeRow(row), row);
+    assert.ok(!/^(traffic|area|town|parking|street)$/i.test(row[2]), `${row[0]} has a bare tag as name`);
+  }
+});
+
+test('docs/land.json rings stay in range and never jump across the date line', () => {
+  const { rings } = JSON.parse(readFileSync(join(ROOT, 'docs', 'land.json'), 'utf8'));
+  assert.ok(rings.length > 200);
+  for (const r of rings) {
+    assert.equal(r.length % 2, 0);
+    for (let i = 0; i < r.length; i += 2) {
+      assert.ok(Math.abs(r[i + 1]) <= 90);
+      if (i && r[i + 1] > -60) assert.ok(Math.abs(r[i] - r[i - 2]) < 180);
+    }
+  }
+});
+
 test('no repo text file contains credentialed, raw-IP or rtsp URLs', () => {
   const walk = (d) => readdirSync(d).flatMap((n) => {
     if (['.git', 'node_modules'].includes(n)) return [];
@@ -530,4 +556,22 @@ test('docs install from this repository', () => {
     const t = readFileSync(join(ROOT, f), 'utf8');
     assert.ok(!/npx (-y )?@shadojus|"@shadojus\/|pip install shadojus/.test(t), f);
   }
+});
+
+test('README states how many world cameras have a known bearing', () => {
+  const world = loadWorldCams();
+  const known = world.filter((c) => typeof c.azimuthDeg === 'number').length;
+  const n = (v) => v.toLocaleString('en-US');
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+  assert.ok(readme.includes(`lists ${n(world.length)} cameras`) && readme.includes(`${n(known)} of them have a known view bearing`));
+});
+
+test('explorer: external links are plain https to public hosts, images stay on the allow-list', () => {
+  const src = readFileSync(join(ROOT, 'docs', 'explorer.js'), 'utf8');
+  const body = src.match(/export function isSafeExternalUrl\(u\) (\{[\s\S]*?\n\})/)[1];
+  const safe = new Function('u', body.slice(1, -1));
+  for (const u of ['javascript:alert(1)', 'http://a.example/', 'https://u:p@a.example/', 'https://a.example:8443/', 'https://127.0.0.1/', 'https://2130706433/', 'https://[::1]/', 'https://localhost/', 'https://cam.local/', 'https://a.example\\@b.example/', null]) assert.equal(safe(u), false, String(u));
+  assert.equal(safe('https://www.example.org/webcam?x=1'), true);
+  for (const c of loadWorldCams()) if (c.pageUrl) assert.ok(safe(c.pageUrl), c.id);
+  assert.match(src, /if \(isApprovedMediaUrl\(c\.imageUrl\)\)/);
 });

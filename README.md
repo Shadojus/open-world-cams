@@ -6,9 +6,11 @@
 
 A zero-dependency directory of **officially published public cameras** — road-weather cams, volcano cams, ocean buoy cams, national-park cams, observatory sky cams — with a spatial SQLite index, GeoJSON **viewing-cone** calculator, REST server, CLI, MCP server and a Python client.
 
-It is a **directory, not a mirror**: records carry coordinates, bearing, operator, licence and attribution plus a link to the operator's own page or image URL. **This project never re-hosts, proxies, caches or records camera imagery.**
+It is a **directory, not a mirror**: records carry coordinates, operator, licence and attribution, the view bearing where one is published, plus a link to the operator's own page or image URL. **This project never re-hosts, proxies, caches or records camera imagery.**
 
-**Live Tool:** <https://open-world-cams.shadojus.com> (part of [shadojus.com/open](https://shadojus.com/open)) · Static Explorer: [`docs/`](docs/index.html) — dark-instrument world map with directional view cones, category filters and live Digitraffic status.
+The bundled world catalogue lists 8,127 cameras. **1,305 of them have a known view bearing**; for all others `azimuthDeg` is `null` and the map shows no direction.
+
+**Live Tool:** <https://open-world-cams.shadojus.com> (part of [shadojus.com/open](https://shadojus.com/open)) · Static Explorer: [`docs/`](docs/index.html) — dark-instrument world map of the full catalog with clusters, pinch zoom, directional view cones (where the operator or OpenStreetMap publishes a bearing), category filters and live Digitraffic status. Coastlines: Natural Earth (public domain).
 
 ## Quick start
 
@@ -102,7 +104,7 @@ Every seed record was verified against the operator at curation time (`verifiedA
 ## Legal & security policy
 
 - **Official, public, intentionally published cameras only.** No private, unsecured, default-credential, IoT, home or RTSP cameras, ever. No scraping of third-party aggregators.
-- **`ALLOWED_CAM_HOSTS` + `isApprovedMediaUrl(url)`** gate every URL: HTTPS only, exact allow-listed hostname (no wildcards or suffix matches), no raw IP literals (v4/v6/numeric), no embedded credentials, no custom ports. The host list must equal the union of `allowedHosts` in `data/SOURCES.json` (tested). It covers the curated directory that the CLI, REST API, MCP server, Python client and explorer serve. The bundled world catalogue (`loadWorldCams()`) is broader: it also carries OpenStreetMap webcam entries (`osm-webcams`) whose links lead to third-party sites, so treat those URLs as unverified external links and pass them through `isApprovedMediaUrl` before fetching anything.
+- **`ALLOWED_CAM_HOSTS` + `isApprovedMediaUrl(url)`** gate every URL: HTTPS only, exact allow-listed hostname (no wildcards or suffix matches), no raw IP literals (v4/v6/numeric), no embedded credentials, no custom ports. The host list must equal the union of `allowedHosts` in `data/SOURCES.json` (tested). It covers the curated directory that the CLI, REST API, MCP server and Python client serve. The bundled world catalogue (`loadWorldCams()`, also shown by the explorer) is broader: it also carries OpenStreetMap webcam entries (`osm-webcams`) whose links lead to third-party sites, so treat those URLs as unverified external links and pass them through `isApprovedMediaUrl` before fetching anything. The explorer embeds images from allow-listed hosts only and labels every other link as an external site.
 - **Never re-host.** The library, server and CLI return operator URLs; the explorer hotlinks with `referrerpolicy="no-referrer"` under a strict CSP. `checkCamHealth` sends a HEAD (or 1-byte ranged GET) to an approved URL, reads status/headers only and discards the body.
 - **Attribution travels with the data.** `operator`, `license` and `attribution` are mandatory; show them wherever you show a camera. Licences apply to the operators' imagery — this repository's MIT licence covers only the code and the directory metadata.
 - Be a polite client: respect each operator's refresh interval (`refreshSeconds`) and terms; Digitraffic requests carry a `Digitraffic-User` header.
