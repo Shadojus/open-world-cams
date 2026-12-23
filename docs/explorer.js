@@ -15,6 +15,16 @@ export function isApprovedMediaUrl(u) {
   return ALLOWED_CAM_HOSTS.includes(h);
 }
 
+/** A link a visitor may click (never fetched or embedded): public https host, no credentials, port or IP literal. */
+export function isSafeExternalUrl(u) {
+  if (typeof u !== "string" || u.length > 2048 || /[\x00-\x20\x7f\\]/.test(u)) return false;
+  let p;
+  try { p = new URL(u); } catch { return false; }
+  if (p.protocol !== "https:" || p.username || p.password || p.port) return false;
+  const h = p.hostname;
+  return h.includes(".") && !/^\[/.test(h) && !/^[\d.]+$/.test(h) && !/\.(localhost|local|internal|lan)\.?$/.test(h);
+}
+
 const CATS = ["TRAFFIC","MOUNTAIN","VOLCANO","COAST","OBSERVATORY","PARK","WATERWAY"];
 const COLORS = {TRAFFIC:"#00F0FF",MOUNTAIN:"#A78BFA",VOLCANO:"#F97316",COAST:"#38BDF8",OBSERVATORY:"#F472B6",PARK:"#10B981",WATERWAY:"#FACC15"};
 const $ = (id) => document.getElementById(id);
@@ -93,6 +103,8 @@ function select(c, center) {
 function stopRefresh() { clearInterval(state.refreshTimer); state.refreshTimer = null; if (state.ctl) state.ctl.abort(); }
 function bust(u) { return u + (u.includes("?") ? "&" : "?") + "t=" + Date.now(); }
 
+function externalHost(u) { try { return new URL(u).hostname; } catch { return ""; } }
+
 function renderInspector() {
   const c = state.sel; stopRefresh();
   $("insp-empty").hidden = !!c; $("insp-body").hidden = !c;
@@ -105,14 +117,15 @@ function renderInspector() {
   const dl = $("i-dl"); dl.textContent = "";
   for (const [k, v] of rows) { dl.append(el("dt", {}, k), el("dd", {}, v == null ? "—" : String(v))); }
   $("i-attr").textContent = c.attribution || "—";
-  const a = $("i-link"); a.textContent = "Open official page ↗";
-  if (isApprovedMediaUrl(c.pageUrl)) { a.href = c.pageUrl; a.hidden = false; } else { a.removeAttribute("href"); a.hidden = true; }
+  const a = $("i-link"); const official = isApprovedMediaUrl(c.pageUrl);
+  a.textContent = official ? "Open official page ↗" : `Open external site: ${externalHost(c.pageUrl)} ↗`;
+  if (official || isSafeExternalUrl(c.pageUrl)) { a.href = c.pageUrl; a.hidden = false; } else { a.removeAttribute("href"); a.hidden = true; }
   const pv = $("i-preview"); pv.textContent = ""; pv.hidden = true;
   const badge = $("i-badge"), live = $("i-live"); badge.hidden = true; live.hidden = true; live.textContent = "";
   let img = null;
   if (isApprovedMediaUrl(c.imageUrl)) {
     img = el("img", { referrerpolicy: "no-referrer", loading: "lazy", alt: `Preview: ${c.name}`, src: c.imageUrl });
-    img.addEventListener("error", () => { pv.textContent = ""; pv.appendChild(el("p", { class: "muted note" }, "The operator's image is not reachable right now. Try the official page below.")); }, { once: true });
+    img.addEventListener("error", () => { pv.textContent = ""; pv.appendChild(el("p", { class: "muted note" }, "The operator's image is not reachable right now. Try the link below.")); }, { once: true });
     pv.appendChild(img); pv.hidden = false;
   } else {
     pv.appendChild(el("p", { class: "muted note" }, "This operator shows the image on its own page only.")); pv.hidden = false;

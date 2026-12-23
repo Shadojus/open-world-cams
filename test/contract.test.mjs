@@ -557,3 +557,21 @@ test('docs install from this repository', () => {
     assert.ok(!/npx (-y )?@shadojus|"@shadojus\/|pip install shadojus/.test(t), f);
   }
 });
+
+test('README states how many world cameras have a known bearing', () => {
+  const world = loadWorldCams();
+  const known = world.filter((c) => typeof c.azimuthDeg === 'number').length;
+  const n = (v) => v.toLocaleString('en-US');
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+  assert.ok(readme.includes(`lists ${n(world.length)} cameras`) && readme.includes(`${n(known)} of them have a known view bearing`));
+});
+
+test('explorer: external links are plain https to public hosts, images stay on the allow-list', () => {
+  const src = readFileSync(join(ROOT, 'docs', 'explorer.js'), 'utf8');
+  const body = src.match(/export function isSafeExternalUrl\(u\) (\{[\s\S]*?\n\})/)[1];
+  const safe = new Function('u', body.slice(1, -1));
+  for (const u of ['javascript:alert(1)', 'http://a.example/', 'https://u:p@a.example/', 'https://a.example:8443/', 'https://127.0.0.1/', 'https://2130706433/', 'https://[::1]/', 'https://localhost/', 'https://cam.local/', 'https://a.example\\@b.example/', null]) assert.equal(safe(u), false, String(u));
+  assert.equal(safe('https://www.example.org/webcam?x=1'), true);
+  for (const c of loadWorldCams()) if (c.pageUrl) assert.ok(safe(c.pageUrl), c.id);
+  assert.match(src, /if \(isApprovedMediaUrl\(c\.imageUrl\)\)/);
+});
