@@ -99,6 +99,15 @@ CORS `*`, SHA-256 `ETag` with `304`, per-client rate limit (IPv6 clients are buc
 | `eso-allsky` | ESO | CC BY 4.0 | no | Paranal, Chajnantor |
 | `geonet-nz` | GNS Science | CC BY 3.0 NZ | no | Ruapehu, Ngauruhoe, Taranaki |
 
+The bundled world catalogue also contains these sources. They are not part of the curated seed:
+
+| source | operator | licence | catalogue records |
+| --- | --- | --- | --- |
+| `osm-webcams` | OpenStreetMap contributors | ODbL; imagery under the terms of each operator | 1,461 |
+| `tfl-jamcams` | Transport for London (GB) | Open Government Licence v3.0 | 795 |
+| `hko-weather-cams` | Hong Kong Observatory (HK) | Hong Kong Open Data (DATA.GOV.HK) | 33 |
+| `sg-lta-traffic` | Land Transport Authority (SG) | Singapore Open Data Licence | 8 |
+
 Every seed record was verified against the operator at curation time (`verifiedAt`). Webcams go offline; use `checkCamHealth` / `/v1/cams/:id/health` for a live status. `node tools/build-seed.mjs --live` refreshes the Digitraffic/Caltrans records from the official APIs (`--refresh` refetches everything) and re-validates the whole set.
 
 ## Legal & security policy
@@ -114,9 +123,9 @@ Every seed record was verified against the operator at curation time (`verifiedA
 
 Operators, landowners or anyone depicted can request removal of any record, no justification needed:
 
-1. Open an issue at <https://github.com/shadojus/open-world-cams/issues> titled `Takedown: <camera id or operator>` (or contact the maintainers privately via GitHub security advisories).
+1. Open an issue at <https://github.com/shadojus/open-world-cams/issues> titled `Takedown: <camera id or operator>` (or contact the maintainers privately as described in [SECURITY.md](SECURITY.md)).
 2. Name the camera id(s) or the whole operator and, if you are the operator, how to verify (e.g. a note on your official page).
-3. The record is removed from `data/seed.json`, `docs/cams.json` and the next release **within 7 days** (usually much faster); an operator opt-out also removes the host from `ALLOWED_CAM_HOSTS` and `SOURCES.json`.
+3. The record is removed from the curated data (`data/`, `docs/cams.json`, Python package), from the world catalogue (`cameras-world.json.gz` in `data/` and `docs/`) and from the next release **within 7 days** (usually much faster); an operator opt-out also removes the host from `ALLOWED_CAM_HOSTS` and `SOURCES.json`.
 
 Because no imagery is hosted here, removing the directory entry is sufficient; to take a camera offline itself, contact the operator.
 
