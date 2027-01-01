@@ -565,6 +565,24 @@ class TestCLI(unittest.TestCase):
         self.assertEqual(ret, 1)
         self.assertIn("not found", buf_err.getvalue())
 
+    def test_live_digitraffic_skips_malformed_features_and_presets(self):
+        WorldCams._live_cache_cams = None
+        WorldCams._live_cache_ts = 0.0
+        payload = {
+            "features": [
+                None,
+                {"properties": {"id": "C01500", "presets": [{"id": "C0150001"}]}, "geometry": {"coordinates": [None, 60.1]}},
+                {
+                    "properties": {"id": "C01501", "name": "Test", "presets": [None, {"id": "C0150101", "presentationName": "North"}]},
+                    "geometry": {"coordinates": [24.94, 60.17]},
+                },
+            ]
+        }
+        with patch.object(WorldCams, "live_digitraffic", return_value=payload):
+            cams = WorldCams.live_digitraffic_cams()
+        self.assertEqual(len(cams), 1)
+        self.assertEqual(cams[0]["id"], "fi-C0150101")
+
 
 if __name__ == "__main__":
     unittest.main()

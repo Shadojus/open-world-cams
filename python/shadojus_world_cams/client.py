@@ -523,15 +523,26 @@ class WorldCams:
         fc = cls.live_digitraffic(None, timeout=timeout)
         cams: List[Dict[str, Any]] = []
         for feat in fc.get("features", []) if isinstance(fc, dict) else []:
-            props = feat.get("properties") or {}
-            coords = (feat.get("geometry") or {}).get("coordinates")
-            if not coords or len(coords) < 2 or not props.get("id"):
+            if not isinstance(feat, dict):
                 continue
-            lon, lat = float(coords[0]), float(coords[1])
-            names = props.get("names") or {}
+            props = feat.get("properties")
+            if not isinstance(props, dict) or not props.get("id"):
+                continue
+            geom = feat.get("geometry")
+            coords = geom.get("coordinates") if isinstance(geom, dict) else None
+            if not isinstance(coords, (list, tuple)) or len(coords) < 2:
+                continue
+            try:
+                lon, lat = float(coords[0]), float(coords[1])
+            except (TypeError, ValueError):
+                continue
+            if not (math.isfinite(lat) and math.isfinite(lon) and -90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+                continue
+            names = props.get("names") if isinstance(props.get("names"), dict) else {}
             place = _clean_text(names.get("en") or names.get("fi") or props.get("name") or props.get("id"))
-            for preset in props.get("presets") or []:
-                if preset.get("inCollection") is False:
+            presets = props.get("presets")
+            for preset in presets if isinstance(presets, list) else []:
+                if not isinstance(preset, dict) or preset.get("inCollection") is False:
                     continue
                 pid = preset.get("id")
                 if not isinstance(pid, str) or not re.fullmatch(r"C[0-9]{7}", pid):
