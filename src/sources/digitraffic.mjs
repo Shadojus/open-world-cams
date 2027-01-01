@@ -40,13 +40,13 @@ export function toCams(detail, { overrides = {}, license } = {}) {
   }
   const p = detail?.properties ?? detail;
   const coords = detail?.geometry?.coordinates;
-  if (!coords || !p?.id) return [];
+  if (!Array.isArray(coords) || coords.length < 2 || !p?.id) return [];
   const [lon, lat] = coords;
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [];
+  if (typeof lat !== 'number' || typeof lon !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return [];
   const place = cleanText(p.names?.en ?? p.names?.fi ?? p.name);
   const out = [];
-  for (const preset of p.presets ?? []) {
-    if (preset.inCollection === false) continue;
+  for (const preset of Array.isArray(p.presets) ? p.presets : []) {
+    if (!preset || typeof preset !== 'object' || preset.inCollection === false) continue;
     if (!PRESET_ID_RE.test(preset.id)) continue;
     const imageUrl = `https://weathercam.digitraffic.fi/${preset.id}.jpg`;
     const o = overrides[preset.id] ?? {};

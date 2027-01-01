@@ -613,3 +613,24 @@ test('HTTP: a request target that is no valid URL is a client error, not a serve
     assert.equal(status, 400, path);
   }
 }));
+
+test('live adapters skip null or malformed upstream entries instead of crashing', () => {
+  const cal = caltrans.toCams({
+    data: [
+      null,
+      { cctv: { index: '1', inService: 'true', location: { district: '4', latitude: '37.77', longitude: '-122.42', locationName: 'Valid Cam' }, imageData: { static: { currentImageURL: 'https://cwwp2.dot.ca.gov/data/d4/cctv/image/test.jpg' } } } },
+    ],
+  });
+  assert.equal(cal.length, 1);
+  assert.equal(cal[0].id, 'ct-d04-001');
+
+  const dig = digitraffic.toCams({
+    type: 'FeatureCollection',
+    features: [
+      null,
+      { type: 'Feature', geometry: { type: 'Point', coordinates: [24.94, 60.17] }, properties: { id: 'C01501', name: 'Test', presets: [null, { id: 'C0150101', presentationName: 'North' }] } },
+    ],
+  });
+  assert.equal(dig.length, 1);
+  assert.equal(dig[0].id, 'fi-C0150101');
+});

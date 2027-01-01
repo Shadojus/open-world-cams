@@ -58,8 +58,8 @@ export function categoryFor(text) {
  */
 export function toCams(doc) {
   const out = [];
-  for (const row of doc?.data ?? []) {
-    const c = row.cctv;
+  for (const row of Array.isArray(doc?.data) ? doc.data : []) {
+    const c = row?.cctv;
     if (!c || String(c.inService) !== 'true') continue;
     const loc = c.location ?? {};
     const img = c.imageData?.static?.currentImageURL;
